@@ -4081,7 +4081,8 @@ def page_console(compte):
                                  key="console_code")
             if st.button("Ouvrir la console"):
                 _code_attendu = st.secrets.get("CODE_PROF_APPART")
-                if _code_attendu and code == _code_attendu:
+                if _code_attendu and (code or "").strip() == \
+                        str(_code_attendu).strip():
                     st.session_state["console_ok"] = True
                     st.rerun()
                 else:
