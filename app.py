@@ -5,7 +5,7 @@ files/charte-univers-frigo.md du dossier du projet et la maquette v7).
 Inscription avec mot de passe, connexion, accueil en porte de frigo,
 sections S1 à S7 fonctionnelles, progression sauvegardée. La S3
 est un catalogue à menus déroulants (un niveau par élément, prix
-affichés) sous le plafond d'installation de 2 500 $ (part de
+affichés) entre le plancher de 1 800 $ et le plafond de 2 750 $ (part de
 l'élève). Les calculs des S4, S5 et S6 sont faits par
 l'application, avec une boucle en 3 temps : l'élève prédit,
 l'application calcule et décompose, l'élève explique l'écart.
@@ -1581,7 +1581,7 @@ def bandeau_frigo(plaque, legende_cle):
 AIDES_ETAPES = {
     "S1": "Lis ton profil en entier : tes revenus, ton atout, ton handicap et ton coloc.",
     "S2": "Compare 3 annonces de 4 et demi à Trois-Rivières.",
-    "S3": "Choisis un niveau pour chaque élément, sans dépasser le plafond de 2 500 $ (ta part), puis explique tes 3 concessions.",
+    "S3": "Choisis un niveau pour chaque élément, entre 1 800 $ et 2 750 $ (ta part), puis explique tes 3 concessions.",
     "S4": "Choisis tes forfaits et fais ton calcul d'électricité.",
     "S5": "Planifie ton transport et ta semaine d'épicerie.",
     "S6": "Ton budget, assemblé par l'application : identifie ton plus gros poste et ajuste si tu es déficitaire.",
@@ -1869,7 +1869,7 @@ def html_porte_accueil(compte, dossier, profil):
         "<div class='titre'>L'appart, vu d'en haut</div>"
         f"{croquis}"
         "<div class='note'>S3, meubler : un niveau par élément dans "
-        "les menus, sans dépasser le plafond de <b>2 500 $</b> "
+        "les menus, entre <b>1 800 $ et 2 750 $</b> pour ta part "
         "(ta part).</div>"
         "<div class='pf-autocollant'><div class='gros'>BAC VERT</div>"
         "<div class='petit'>MARDI</div></div></div>"
@@ -2215,7 +2215,7 @@ def page_s2(compte, dossier, profil):
 # ------------------------------------------------------------------ S3
 # Refonte simplifiée (27 novembre 2026) : le catalogue à menus
 # déroulants. Un niveau par élément, prix affichés, jauge du
-# plafond de 2 500 $ (part de l'élève) toujours visible, et les
+# fourchette de 1 800 $ à 2 750 $ (part de l'élève) toujours visible, et les
 # 3 concessions expliquées à la fin.
 
 def _s3_pieces():
@@ -2268,6 +2268,10 @@ def _jauge_s3_html(total):
         f"{fmt_montant(plafond)} de plafond (ta part)"
         + (f" · <b>dépassé de {fmt_montant(total - plafond)} : "
            "redescends quelque part</b>" if total > plafond else "")
+        + (f" · <b>sous le plancher de "
+           f"{fmt_montant(donnees.PLANCHER_INSTALLATION)} : améliore "
+           "quelques éléments</b>"
+           if 0 < total < donnees.PLANCHER_INSTALLATION else "")
         + "</div>")
 
 
@@ -2288,14 +2292,25 @@ def page_s3(compte, dossier, profil):
         "peuvent aussi être laissés de côté. Dans les pièces "
         "communes, le prix affiché est le prix total : ta part "
         "(50 %) se calcule toute seule. Ta chambre, c'est 100 % "
-        "pour toi. Le plafond est de <b>2 500 $ pour ta part</b> : "
+        "pour toi. Ta part doit rester entre <b>1 800 $ et 2 750 $</b> : "
         "la jauge te suit partout, et si tu dépasses, tu dois "
-        "redescendre quelque part avant de terminer.</div></div>",
+        "redescendre quelque part avant de terminer. Deux règles "
+        "simples : <b>maximum 3 éléments Confort</b> dans tout "
+        "l'appartement, et les essentiels (literie, panier à linge, "
+        "cintres, produits de départ et autres) ne se laissent pas "
+        "de côté.</div></div>",
         unsafe_allow_html=True)
 
     saisie = _recueillir_s3(s3)
     totaux = donnees.totaux_s3(saisie)
     st.markdown(_jauge_s3_html(totaux["total"]), unsafe_allow_html=True)
+    nb_confort = donnees.compter_confort(saisie)
+    st.markdown(
+        f"<div class='s3-jauge-txt'>Éléments Confort : "
+        f"<b>{nb_confort} / {donnees.MAX_CONFORT_S3}</b>"
+        + (" · <b>trop de Confort : baisse le niveau d'un élément</b>"
+           if nb_confort > donnees.MAX_CONFORT_S3 else "")
+        + "</div>", unsafe_allow_html=True)
 
     for i, piece in enumerate(_s3_pieces()):
         infos = donnees.CATALOGUE_S3[piece]
@@ -3311,9 +3326,12 @@ def page_guide(compte, dossier, profil):
          "<b>Standard</b> (neuf d'entrée de gamme) ou "
          "<b>Confort</b> (neuf supérieur). Les prix sont affichés. "
          "Dans les pièces communes, ta part est la moitié ; ta "
-         "chambre, c'est 100 % pour toi. Le plafond est de "
-         "<b>2 500 $ pour ta part</b> : si tu dépasses, tu dois "
-         "redescendre quelque part. À la fin, tu nommes tes "
+         "chambre, c'est 100 % pour toi. Ta part doit rester "
+         "entre <b>1 800 $ et 2 750 $</b> : en dessous de "
+         "1 800 $, l'appartement n'est pas vraiment équipé pour "
+         "durer ; si tu dépasses 2 750 $, tu dois redescendre "
+         "quelque part. Maximum 3 éléments Confort. À la fin, "
+         "tu nommes tes "
          "<b>3 concessions</b> et tu les expliques : c'est ton "
          "jugement qui est noté."),
         ("S4, S5, S6 : prédire, calculer, expliquer",
