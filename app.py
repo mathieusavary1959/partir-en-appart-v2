@@ -3412,8 +3412,8 @@ def page_sections(compte, dossier, profil):
     progression = dossier.get("progression", {})
     completions = dossier.get("completions") or {}
     courante = donnees.section_courante(dossier)
-    points = {"S1": 5, "S2": 15, "S3": 30, "S4": 15, "S5": 15,
-              "S6": 15, "S7": 5}
+    points = {"S1": 3, "S2": 15, "S3": 30, "S4": 15, "S5": 15,
+              "S6": 16, "S7": 6}
     univers = {"S1": "La fiche de ton cas",
                "S2": "Les petites annonces",
                "S3": "Le jour d'emménagement",
