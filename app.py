@@ -1716,10 +1716,31 @@ def formulaire_inscription():
     groupe = st.selectbox("Ton groupe", donnees.GROUPES, index=None,
                           placeholder="Choisis ton groupe",
                           key="insc_groupe")
-    cas = st.selectbox("Le numéro de ton cas pigé en classe",
-                       sorted(PROFILS), index=None,
-                       placeholder="Choisis le numéro de ton cas",
-                       key="insc_cas")
+    # Les numéros déjà pris DANS CE GROUPE disparaissent du menu
+    # (demande de Mathieu, 28 nov. 2026) : aucun doublon possible,
+    # et l'élève ne découvre pas un refus après avoir tout rempli.
+    # Le refus côté données (donnees.inscrire) reste en deuxième
+    # ligne de défense.
+    if groupe is None:
+        cas_disponibles = sorted(PROFILS)
+    else:
+        pris = {int(c["cas_numero"])
+                for c in MAGASIN.comptes_du_groupe(groupe)}
+        cas_disponibles = [n for n in sorted(PROFILS)
+                           if n not in pris]
+    if groupe is not None and not cas_disponibles:
+        st.error("Tous les profils de ton groupe sont déjà pris. "
+                 "Parle à ton enseignant.")
+        cas = None
+    else:
+        cas = st.selectbox("Le numéro de ton cas pigé en classe",
+                           cas_disponibles, index=None,
+                           placeholder="Choisis le numéro de ton cas",
+                           key="insc_cas")
+        if groupe is not None:
+            st.caption("Tu ne trouves pas ton numéro ? Il est "
+                       "peut-être déjà pris dans ton groupe, ou ce "
+                       "n'est pas le bon groupe.")
     if cas is None:
         st.markdown(
             "<div class='carte'><h2>Ton cas va paraître ici</h2>"
@@ -2754,7 +2775,7 @@ def page_s4(compte, dossier, profil):
         st.markdown(
             "<div class='s4-part'>TON ESTIMATION (verrouillée) : <b>"
             + fmt_montant(elec.get("estimation"))
-            + "</b> — écrite avant le calcul, elle ne peut plus "
+            + "</b> : écrite avant le calcul, elle ne peut plus "
               "changer.</div>",
             unsafe_allow_html=True)
         options_taille = ["", "petit", "moyen", "grand", "manuel"]
@@ -3115,7 +3136,7 @@ def page_s5(compte, dossier, profil):
                 + fmt_montant(estimations.get("epicerie_semaine"))
                 + "</b> · transport, un mois : <b>"
                 + fmt_montant(estimations.get("transport_mois"))
-                + "</b> — écrites avant de planifier, elles ne "
+                + "</b> : écrites avant de planifier, elles ne "
                   "peuvent plus changer.</div>",
                 unsafe_allow_html=True)
         else:
@@ -3695,7 +3716,7 @@ def page_s6(compte, dossier, profil):
     estimation = s6.get("estimation_solde")
     st.markdown(
         f"<div class='note-crayon'>1. TON ESTIMATION "
-        f"(verrouillée) : {fmt_montant(estimation, signe=True)} — "
+        f"(verrouillée) : {fmt_montant(estimation, signe=True)}, "
         "écrite avant de voir le budget, elle ne peut plus "
         "changer.</div>", unsafe_allow_html=True)
 
