@@ -101,6 +101,14 @@ CSS = """
 h1,h2,h3{ color:var(--texte); }
 p, li, label{ color:var(--texte); }
 .stCaption, [data-testid="stCaptionContainer"] p{ color:var(--gris) !important; }
+/* Écrans d'accès : les formulaires sont posés sur la photo de la
+   cuisine, dont les tons varient (armoires foncées, four beige) ;
+   les légendes gris pâle y devenaient illisibles. Pastille sombre
+   derrière chaque légende de cette zone seulement. */
+.st-key-acces_zone [data-testid="stCaptionContainer"] p{
+  color:#FFFFFF !important; background:rgba(16,18,26,.82);
+  padding:.18rem .55rem; border-radius:6px; display:inline-block;
+}
 
 /* Widgets : les formulaires sont des papiers sur le mur */
 .stTextInput input{
@@ -1618,10 +1626,11 @@ def ecran_acces():
                          use_container_width=True):
                 st.session_state["ecran_acces"] = "inscription"
                 st.rerun()
-    if choix == "inscription":
-        formulaire_inscription()
-    else:
-        formulaire_connexion()
+    with st.container(key="acces_zone"):
+        if choix == "inscription":
+            formulaire_inscription()
+        else:
+            formulaire_connexion()
 
 
 def formulaire_inscription():
