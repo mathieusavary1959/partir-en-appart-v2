@@ -1414,6 +1414,14 @@ def _visage_uri(numero):
     try:
         import visages_data
         code = visages_data.VISAGES_B64.get(int(numero))
+        if not code:
+            # Après un déploiement, le processus en ligne peut garder
+            # l'ancien module en mémoire (piège vécu le 28 nov. 2026 :
+            # le cas 31 existait dans le fichier, pas dans le module
+            # chargé). Un rechargement suffit à le rafraîchir.
+            import importlib
+            importlib.reload(visages_data)
+            code = visages_data.VISAGES_B64.get(int(numero))
         if code:
             return "data:image/webp;base64," + code
     except Exception:
