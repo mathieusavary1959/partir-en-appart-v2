@@ -842,6 +842,34 @@
     "handicap": "Ses revenus sont irréguliers : elle demande que les grosses dépenses communes soient toujours décidées à deux, jamais par surprise.",
     "part_couts_partages": "50 %"
    }
+  },
+  {
+   "numero": 31,
+   "prenom": "Charlot",
+   "situation": "etudes",
+   "situation_detail": "Études : Sciences humaines au Cégep de Trois-Rivières. Emploi : Commis dans une épicerie.",
+   "ecole": "Cégep de Trois-Rivières",
+   "programme": "Sciences humaines",
+   "employeur": "Commis dans une épicerie",
+   "taux_horaire": 17.25,
+   "heures_semaine": 20,
+   "revenu_brut_mensuel": 1495,
+   "revenu_net_mensuel": 1315,
+   "autre_revenu_mensuel": 0,
+   "aide_parents_mensuelle": 250,
+   "epargne_depart": 2400,
+   "ville_origine": "Trois-Rivières",
+   "transport": "Permis de conduire, mais pas d'auto : autobus et vélo",
+   "atout": "Tes parents te prêtent leur auto pour la journée du déménagement : pas de camion de location à payer.",
+   "handicap": "Tu dois mettre 35 $ de côté chaque mois pour tes cours de conduite : tu veux ton permis classe 5 avant l'été.",
+   "coloc": {
+    "prenom": "Edou",
+    "occupation": "Aide-cuisinier dans un restaurant",
+    "revenu_mensuel_approx": 1550,
+    "description": "Bon vivant, toujours de bonne humeur, mais il laisse souvent traîner ses affaires dans le salon.",
+    "handicap": "Il joue en ligne avec ses amis presque tous les soirs et parle fort avec son casque : les heures de bruit le soir doivent être dans l'entente.",
+    "part_couts_partages": "50 %"
+   }
   }
  ]
 }
