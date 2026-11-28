@@ -3786,9 +3786,37 @@ def page_s6(compte, dossier, profil):
             placeholder="Ex. L'autobus passe devant le cégep, je "
                         "perds un peu de liberté mais je reviens "
                         "dans le vert.")
+    st.markdown(
+        "**4. Ton imprévu, pigé en classe** : la carte que tu as "
+        "pigée au lancement du projet. Inscris-la ici, puis "
+        "explique comment tu l'absorberais pour vrai.")
+    imp_numero = st.number_input(
+        "Le numéro de ta carte d'imprévu",
+        value=(int(s6["imprevu_numero"])
+               if s6.get("imprevu_numero") else None),
+        min_value=1, step=1, key="s6_imprevu_numero",
+        placeholder="Ex. 7")
+    imp_montant = st.number_input(
+        "Le montant de ton imprévu ($)",
+        value=(float(s6["imprevu_montant"])
+               if s6.get("imprevu_montant") else None),
+        min_value=0.0, step=5.0, key="s6_imprevu_montant",
+        placeholder="Ex. 240")
+    imp_explication = st.text_area(
+        "Comment tu l'absorbes : d'où vient l'argent, et ce que "
+        "ça change à ton solde",
+        value=s6.get("imprevu_explication", ""),
+        key="s6_imprevu_explication",
+        placeholder="Ex. Ma carte dit 240 $ pour un pneu crevé : "
+                    "je le prends dans mon épargne de départ, mon "
+                    "premier mois tombe à 350 $, mais mon solde "
+                    "mensuel ne change pas.")
     saisie = {
         "estimation_solde": st.session_state.get(
             "s6_estimation", s6.get("estimation_solde")),
+        "imprevu_numero": imp_numero,
+        "imprevu_montant": imp_montant,
+        "imprevu_explication": imp_explication,
         "explication_ecart": explication,
         "plus_gros_poste": poste,
         "ajustement": ajustement or s6.get("ajustement", "")
@@ -3995,6 +4023,12 @@ def _dossier_resume_md(identifiant, groupe, params=None, texte=False):
         f"{fmt_montant(budget['solde_mensuel'], signe=True)} · "
         f"premier mois (sorties) : "
         f"{fmt_montant(budget['premier_mois_sorties'])}")
+    if s6.get("imprevu_numero") or s6.get("imprevu_montant"):
+        lignes.append(
+            f"**Imprévu S6 (carte pigée en classe)** : carte "
+            f"nº {s6.get('imprevu_numero')} · "
+            f"{fmt_montant(s6.get('imprevu_montant') or 0)} · "
+            f"{s6.get('imprevu_explication', '')}")
     if s3.get("estimation"):
         lignes.append(
             f"**Estimation S3 (avant les prix)** : "
