@@ -189,7 +189,7 @@ p, li, label{ color:var(--texte); }
 .action .quoi{ font-family:"Bebas Neue",sans-serif; font-size:27px; letter-spacing:.04em; }
 .action .aide{ font-size:13.5px; font-weight:600; margin-top:2px; }
 
-.pied{ color:#6E7484; font-size:12.5px; margin-top:22px; text-align:center; line-height:1.6; }
+.pied{ color:#9AA1B1; font-size:12.5px; margin-top:22px; text-align:center; line-height:1.6; }
 /* L'étape du bas : UN seul élément jaune, le bouton lui-même, pleine largeur. */
 .etape-titre{ font-family:"Bebas Neue",sans-serif; font-size:19px; letter-spacing:.2em; color:var(--jaune); margin-top:22px; }
 .etape-aide{ color:var(--gris); font-size:13.5px; margin-top:2px; }
@@ -255,7 +255,7 @@ p, li, label{ color:var(--texte); }
   font-family:"Bebas Neue",sans-serif; font-size:13.5px; letter-spacing:.28em; padding:5px 12px 3px; border-radius:4px;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.75), 0 1px 2px rgba(0,0,0,.25); }
 .pf-marque{ position:absolute; top:12px; right:24px; font-family:"Bebas Neue",sans-serif;
-  font-size:14px; letter-spacing:.34em; color:#7A7261; }
+  font-size:14px; letter-spacing:.34em; color:#5A5344; }
 .pf-polaroid{ background:#FFFFFF; padding:7px 7px 5px; border-radius:3px; width:158px; flex:none;
   box-shadow:0 12px 24px rgba(42,38,32,.4); transform:rotate(2.5deg); }
 .pf-polaroid .legende{ font-family:"Caveat",cursive; font-size:18px; color:var(--encre); text-align:center; line-height:1.15; margin-top:2px; }
@@ -324,7 +324,7 @@ div.st-key-porte_sections{position:relative;border-radius:20px;
   border-radius:8px;padding:18px 20px 14px;color:#26221A;
   box-shadow:0 10px 24px rgba(0,0,0,.45);margin-bottom:16px}
 .liste-entete .mention{font-family:'Special Elite',monospace;
-  font-size:12px;letter-spacing:.3em;color:#8A7B57}
+  font-size:12px;letter-spacing:.3em;color:#6E5F3D}
 .liste-entete h2{font-family:'Bebas Neue',sans-serif;font-size:40px;
   letter-spacing:.04em;margin:2px 0 6px;color:#26221A}
 .liste-segs{display:flex;gap:5px;margin:10px 0 8px}
@@ -356,7 +356,7 @@ div[class*="st-key-sec_s"] label{color:#26221A}
 .sec-titre{font-family:'Bebas Neue',sans-serif;font-size:27px;
   letter-spacing:.03em;color:#26221A;line-height:1.05}
 .sec-univers{font-family:'Special Elite',monospace;font-size:12px;
-  letter-spacing:.18em;color:#8A7B57;text-transform:uppercase}
+  letter-spacing:.18em;color:#6E5F3D;text-transform:uppercase}
 .sec-aide{font-family:'Work Sans',sans-serif;font-size:14.5px;
   color:#4A4230;margin-top:3px}
 .sec-chips{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
@@ -378,7 +378,7 @@ div[class*="st-key-sec_s"] button:hover{
   font-size:15px;letter-spacing:.12em;padding:3px 10px;
   border:3px solid #2E7D32;color:#2E7D32;border-radius:4px;
   background:rgba(255,255,255,.35)}
-.sec-tampon.retard{border-color:#B26A00;color:#B26A00}
+.sec-tampon.retard{border-color:#9A5200;color:#9A5200}
 .sec-prochaine{position:absolute;top:12px;right:16px;
   transform:rotate(3deg);font-family:'Special Elite',monospace;
   font-size:13px;letter-spacing:.1em;padding:4px 10px;border-radius:999px;
@@ -586,15 +586,15 @@ div[class*="st-key-sec_s"] button:hover{
   letter-spacing:.14em; text-transform:uppercase; margin-top:4px; }
 .s3-cellule .compte{ font-family:"Special Elite",monospace; font-size:11.5px;
   color:#5A5344; margin-top:2px; }
-.s3-cellule.aucun .etat{ color:#A39B85; }
+.s3-cellule.aucun .etat{ color:#6E6759; }
 .s3-cellule.minimal{ background:repeating-linear-gradient(45deg,#FFFFFF 0 10px,#F4F1E6 10px 20px); }
 .s3-cellule.minimal .etat{ color:#6E6759; }
 .s3-cellule.moyen{ background:#EAF6EC; }
-.s3-cellule.moyen .etat{ color:#1E9E4A; }
+.s3-cellule.moyen .etat{ color:#14632F; }
 .s3-cellule.maximal{ background:#FBF3D9; }
-.s3-cellule.maximal .etat{ color:#B07B1E; }
+.s3-cellule.maximal .etat{ color:#8A5A00; }
 .s3-cellule.coloc{ background:repeating-linear-gradient(45deg,#FFFFFF 0 10px,#EFEDE6 10px 20px); }
-.s3-cellule.coloc .etat{ color:#8A8172; text-transform:none; letter-spacing:0;
+.s3-cellule.coloc .etat{ color:#5A5344; text-transform:none; letter-spacing:0;
   font-weight:600; font-size:13.5px; }
 @media (max-width:760px){
   .s3-grille{ grid-template-columns:1fr;
@@ -1483,6 +1483,11 @@ def ouvrir_session(identifiant):
     jeton = donnees.nouveau_jeton_session(MAGASIN, identifiant)
     if jeton:
         st.session_state["_jeton_a_deposer"] = jeton
+    try:
+        donnees.journaliser_connexion(MAGASIN, identifiant,
+                                      "mot de passe")
+    except Exception:
+        pass  # le journal ne bloque jamais une connexion
 
 
 def _traiter_cookie_en_attente(cm):
@@ -1534,6 +1539,11 @@ def restaurer_session(cm):
         identifiant = donnees.identifiant_par_jeton(MAGASIN, jeton)
         if identifiant:
             st.session_state["identifiant"] = identifiant
+            try:
+                donnees.journaliser_connexion(MAGASIN, identifiant,
+                                              "session")
+            except Exception:
+                pass  # le journal ne bloque jamais une connexion
             # Restaurer aussi la page où l'élève était (cookie de page),
             # pas seulement sa session : un rafraîchissement le ramène
             # à sa section, jamais à l'accueil par défaut.
@@ -1759,8 +1769,6 @@ def entete_eleve(compte, profil):
         "<div class='puces'>"
         f"<div class='puce'>{compte['nom_affiche']} · <b>Cas {compte['cas_numero']} : {profil['prenom']}</b></div>"
         f"<div class='puce'>Groupe {compte['groupe']}</div>"
-        "<div class='puce'>Jalons : <b>fin mars</b> S1-S2 · "
-        "<b>mi-avril</b> S3-S5 · <b>début mai</b> S6-S7</div>"
         "</div>",
         unsafe_allow_html=True)
 
@@ -1809,8 +1817,8 @@ def _reste_a_faire(dossier, profil):
 
 def html_porte_accueil(compte, dossier, profil):
     """La porte de frigo de l'accueil, remplie avec les vraies données
-    de l'élève : son épargne de départ, son coloc, ses sections, ses
-    jalons et ce qu'il lui reste à faire."""
+    de l'élève : son épargne de départ, son coloc, ses sections et
+    ce qu'il lui reste à faire."""
     coloc = profil["coloc"]
     progression = dossier.get("progression", {})
     lettres = "".join(
@@ -1818,15 +1826,11 @@ def html_porte_accueil(compte, dossier, profil):
         for i, c in enumerate("APPART!", start=1))
     nb_faites = sum(1 for c, _ in donnees.SECTIONS
                     if progression.get(c) == "fait")
-    jalons = [("Jalon 1 · fin mars", ("S1", "S2")),
-              ("Jalon 2 · mi-avril", ("S3", "S4", "S5")),
-              ("Remise finale · début mai", ("S6", "S7"))]
-    jalons_html = "".join(
+    sections_html = "".join(
         "<div class='rangee'><span>"
-        + ("✓ " if all(progression.get(c) == "fait" for c in codes)
-           else "")
-        + f"{nom} : {' et '.join(codes)}</span></div>"
-        for nom, codes in jalons)
+        + ("✓ " if progression.get(code) == "fait" else "")
+        + f"{code} · {nom}</span></div>"
+        for code, nom in donnees.SECTIONS)
     courante, reste = _reste_a_faire(dossier, profil)
     if courante:
         reste_html = (
@@ -1887,10 +1891,10 @@ def html_porte_accueil(compte, dossier, profil):
         "te reste chaque mois.</div></div>"
 
         "<div class='pf-papier pf-mois'><div class='pf-aimant pf-avert'></div>"
-        "<div class='titre'>TES JALONS</div>"
-        f"{jalons_html}"
-        "<div class='note'>Des repères pour t'organiser, pas des "
-        "sanctions : aucune pénalité si tu dépasses une date.</div></div>"
+        "<div class='titre'>TES SECTIONS</div>"
+        f"{sections_html}"
+        "<div class='note'>Avance à ton rythme, dans l'ordre : "
+        "aucune date imposée, aucune pénalité.</div></div>"
 
         "<div class='pf-papier pf-croquis'><div class='pf-ruban'></div>"
         "<div class='titre'>L'appart, vu d'en haut</div>"
@@ -2844,7 +2848,7 @@ def page_s4(compte, dossier, profil):
     with colonnes[2]:
         with st.container(key="s4_facture_ass"):
             st.markdown(
-                "<div class='s4-mention' style='color:#5B8C2A'>Bon nº 04 · Personnel</div>"
+                "<div class='s4-mention' style='color:#4C7321'>Bon nº 04 · Personnel</div>"
                 "<div class='s4-service'>ASSURANCE HABITATION</div>"
                 + ("<div class='s4-tampon'>VÉRIFIÉE</div>" if ass_ok else ""),
                 unsafe_allow_html=True)
@@ -3354,8 +3358,7 @@ def page_s5(compte, dossier, profil):
 def page_sections(compte, dossier, profil):
     """Mes sections : la liste de déménagement épinglée sur la
     porte. Chaque section est un billet de la liste, avec ses
-    points, son jalon (une information, jamais une pénalité) et,
-    si elle est commencée, ce qu'il reste à faire."""
+    points et, si elle est commencée, ce qu'il reste à faire."""
     progression = dossier.get("progression", {})
     completions = dossier.get("completions") or {}
     courante = donnees.section_courante(dossier)
@@ -3368,11 +3371,6 @@ def page_sections(compte, dossier, profil):
                "S5": "Le panier et la passe",
                "S6": "Le cahier de comptes",
                "S7": "Le mot de la fin"}
-    jalons = {"S1": "Jalon 1 · fin mars", "S2": "Jalon 1 · fin mars",
-              "S3": "Jalon 2 · mi-avril", "S4": "Jalon 2 · mi-avril",
-              "S5": "Jalon 2 · mi-avril",
-              "S6": "Remise finale · début mai",
-              "S7": "Remise finale · début mai"}
     manquants = {
         "S2": donnees.s2_manquants(donnees.obtenir_s2(dossier)),
         "S3": donnees.s3_manquants(donnees.obtenir_s3(dossier)),
@@ -3403,7 +3401,8 @@ def page_sections(compte, dossier, profil):
                    ("cellulaire", "fournisseur"),
                    ("assurance", "compagnie"))),
         "S5": bool((_s5.get("transport") or {}).get("mode")
-                   or any((j or {}).get(r)
+                   or any((((j or {}).get(r) or {}).get("nom") or "")
+                          .strip()
                           for j in _s5.get("menus") or []
                           for r in ("dejeuner", "diner", "souper",
                                     "collations"))),
@@ -3450,9 +3449,7 @@ def page_sections(compte, dossier, profil):
         fait = etat == "fait"
         comp = completions.get(code) or {}
         chips = [f"<span class='sec-chip points'>vaut "
-                 f"{points[code]} points</span>",
-                 f"<span class='sec-chip'>repère : "
-                 f"{jalons[code]}</span>"]
+                 f"{points[code]} points</span>"]
         reste_html = ""
         tampon = ""
         if fait:
@@ -3511,17 +3508,14 @@ def page_guide(compte, dossier, profil):
          "Trois-Rivières. Ton personnage, c'est le cas que tu as "
          "pigé en classe : sa paie, son épargne de départ, son "
          "coloc. Ton travail : monter un dossier complet et "
-         "réaliste, section par section, de mars à début mai."),
+         "réaliste, section par section."),
         ("Travaille dans l'ordre, à ton rythme",
          "Le projet se fait surtout à la maison. Fais les "
          "sections <b>dans l'ordre, de S1 à S7</b> : chacune "
-         "nourrit la suivante. Sur ta porte et dans Mes sections, "
-         "tu vois en tout temps <b>ce qu'il te reste à faire</b>. "
-         "Les jalons sont des repères pour t'organiser : S1 et "
-         "S2 pour fin mars, S3 à S5 pour mi-avril, S6 et S7 pour "
-         "début mai. <b>Aucune pénalité</b> si tu dépasses une "
-         "date : un jalon, c'est une information, pas une "
-         "sanction."),
+         "nourrit la suivante. Il n'y a <b>aucune date "
+         "imposée</b> : tu avances à ton rythme, sans attendre. "
+         "Sur ta porte et dans Mes sections, tu vois en tout "
+         "temps <b>ce qu'il te reste à faire</b>."),
         ("S1 et S2 : ton profil et ton logement",
          "<b>S1</b> : lis ton profil en entier, réponds à "
          "l'entente de colocation avec ton coloc. <b>S2</b> : "
@@ -3917,6 +3911,19 @@ def _dossier_resume_md(identifiant, groupe, params=None, texte=False):
         f"{fmt_montant(donnees.revenus_mensuels(profil))} par mois "
         f"· Épargne de départ : "
         f"{fmt_montant(profil['epargne_depart'])}")
+    nb_co, prem_co, dern_co = donnees.resume_connexions(dossier)
+    lignes.append("**Journal de bord des connexions**")
+    if nb_co == 0:
+        lignes.append("- Aucune connexion consignée (le journal "
+                      "commence le 28 novembre 2026).")
+    else:
+        lignes.append(f"- {nb_co} connexion"
+                      f"{'s' if nb_co > 1 else ''} · première le "
+                      f"{prem_co} · dernière le {dern_co}")
+        for e in dossier.get("connexions") or []:
+            if isinstance(e, dict):
+                lignes.append(f"- {e.get('quand', '')} "
+                              f"({e.get('mode', '')})")
     lignes.append("**Sections**")
     completions = dossier.get("completions") or {}
     progression = dossier.get("progression") or {}
@@ -4066,12 +4073,16 @@ def page_console(compte):
                 except Exception:
                     install_txt = "-"
                     solde_txt = "-"
+                nb_co, _prem, dern = donnees.resume_connexions(d)
                 lignes.append({
                     "Élève": c["nom_affiche"],
                     "Cas": c["cas_numero"],
                     "Sections": f"{faites}/7",
                     "Installation (part)": install_txt,
                     "Solde mensuel (S6)": solde_txt,
+                    "Connexions": nb_co,
+                    "Dernière connexion": (dern[:16] if dern
+                                           else "Aucune"),
                 })
             if lignes:
                 st.dataframe(lignes, use_container_width=True,
@@ -4100,6 +4111,35 @@ def page_console(compte):
                 st.download_button(
                     "Télécharger le résumé (.md)", resume,
                     file_name=f"resume-{eleve}.md", key="console_dl")
+                _mod_head("Journal de bord des connexions", "vert",
+                          "Chaque moment où l'élève s'est connecté "
+                          "à l'outil, consigné automatiquement. Le "
+                          "journal commence le 28 novembre 2026 : "
+                          "rien n'est consigné avant.")
+                d_eleve = MAGASIN.charger_dossier(eleve) or {}
+                journal_e = [e for e in
+                             (d_eleve.get("connexions") or [])
+                             if isinstance(e, dict)]
+                if not journal_e:
+                    st.markdown(
+                        "<div class='mod-aide'>Aucune connexion "
+                        "consignée pour le moment.</div>",
+                        unsafe_allow_html=True)
+                else:
+                    st.markdown(
+                        f"<div class='mod-aide'><b>{len(journal_e)} "
+                        f"connexion{'s' if len(journal_e) > 1 else ''}"
+                        f"</b> · première le "
+                        f"{html.escape(str(journal_e[0].get('quand', ''))[:16])}"
+                        f" · dernière le "
+                        f"{html.escape(str(journal_e[-1].get('quand', ''))[:16])}"
+                        "</div>", unsafe_allow_html=True)
+                    for e in reversed(journal_e):
+                        st.markdown(
+                            f"<div class='mod-aide'>"
+                            f"{html.escape(str(e.get('quand', ''))[:16])}"
+                            f" · {html.escape(str(e.get('mode', '')))}"
+                            "</div>", unsafe_allow_html=True)
                 _mod_head("Mot de passe oublié", "gris",
                           "Réinitialise le mot de passe de l'élève, "
                           "puis donne-lui le nouveau en personne.")
