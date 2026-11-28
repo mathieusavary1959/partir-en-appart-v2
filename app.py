@@ -2583,13 +2583,16 @@ LIBELLES_TAILLE = {
 }
 
 
-def _recueillir_s4():
-    """Lit les widgets de la page S4 et reconstruit la structure S4."""
+def _recueillir_s4(estimation_repli=None):
+    """Lit les widgets de la page S4 et reconstruit la structure S4.
+    L'estimation verrouillée n'a plus de champ : le repli la reprend
+    du dossier (et enregistrer_s4 la protège de toute façon)."""
     return {
         "electricite": {
             "taille": st.session_state.get("s4_taille", ""),
             "kwh_manuel": st.session_state.get("s4_kwh_manuel"),
-            "estimation": st.session_state.get("s4_elec_estimation"),
+            "estimation": st.session_state.get("s4_elec_estimation",
+                                               estimation_repli),
         },
         "explication_elec": st.session_state.get("s4_explication_elec",
                                                  ""),
@@ -2622,7 +2625,9 @@ def page_s4(compte, dossier, profil):
         "<div class='aide'>À côté du frigo, il y a le pic à factures : "
         "chaque facture s'y accroche, comme un bon de commande en cuisine. "
         "D'abord, estime ta part d'électricité par mois, sans "
-        "calculer. Choisis ensuite la taille de ton appartement : "
+        "calculer : ton estimation se verrouille, débloque tout le "
+        "reste et ne pourra plus être changée. Choisis ensuite la "
+        "taille de ton appartement : "
         "ton électricité se calcule toute seule, au tarif D "
         "d'Hydro-Québec, ligne par ligne, et tu expliques l'écart "
         "avec ton estimation. Magasine "
@@ -2635,6 +2640,45 @@ def page_s4(compte, dossier, profil):
     if deja_fait:
         st.success("Tes factures sont déjà sur le pic. Tu peux quand même "
                    "les modifier et réenregistrer.")
+
+    # --- Porte d'entrée : l'estimation d'abord, verrouillée, ou
+    # rien d'autre (demande de Mathieu, 28 nov. 2026). ---
+    if s4["electricite"].get("estimation") is None:
+        with st.container(key="s4_facture_elec"):
+            st.markdown(
+                "<div class='s4-mention' style='color:#00549A'>Bon nº 01 · À partager</div>"
+                "<div class='s4-service'>ÉLECTRICITÉ · TARIF D D'HYDRO-QUÉBEC</div>"
+                "<div class='s4-part'>Avant tout le reste, estime, "
+                "sans calculer : ta part d'électricité coûtera "
+                "combien par mois ? Dès que tu la verrouilles, le "
+                "reste de la section se débloque, et ton estimation "
+                "ne pourra plus être changée. C'est ce qui prouve "
+                "que tu as estimé avant de connaître le vrai "
+                "calcul.</div>",
+                unsafe_allow_html=True)
+            st.number_input(
+                "Ta part d'électricité par mois coûtera environ "
+                "combien ? ($)",
+                value=None, min_value=0.0, step=1.0, format="%.2f",
+                key="s4_elec_estimation",
+                placeholder="Ex. 40")
+            if st.button("Verrouiller mon estimation",
+                         type="primary", key="s4_verrouiller_est"):
+                valeur = st.session_state.get("s4_elec_estimation")
+                if not valeur or float(valeur) <= 0:
+                    st.error("Écris un montant plus grand que 0 $ : "
+                             "c'est ton estimation, elle compte.")
+                else:
+                    s4_ver = donnees.obtenir_s4(dossier)
+                    s4_ver["electricite"]["estimation"] = float(valeur)
+                    donnees.enregistrer_s4(MAGASIN,
+                                           compte["identifiant"],
+                                           s4_ver)
+                    st.rerun()
+            st.markdown("<div class='s4-pied'><span>Hydro-Québec · Tarif D</span>"
+                        "<span>Partir en appart!</span></div>",
+                        unsafe_allow_html=True)
+        return
 
     # --- Bon nº 1 : l'électricité, le calcul se fait devant l'élève. ---
     elec = s4["electricite"]
@@ -2653,13 +2697,12 @@ def page_s4(compte, dossier, profil):
             + ("<div class='s4-tampon'>VÉRIFIÉE</div>"
                if calcul["kwh"] > 0 else ""),
             unsafe_allow_html=True)
-        st.number_input(
-            "Avant le calcul : ta part d'électricité par mois "
-            "coûtera environ combien ? ($)",
-            value=elec.get("estimation"), min_value=0.0, step=1.0,
-            format="%.2f", key="s4_elec_estimation",
-            help="Écris ton estimation d'abord, sans calculer. Tu "
-                 "la compareras au vrai calcul juste en dessous.")
+        st.markdown(
+            "<div class='s4-part'>TON ESTIMATION (verrouillée) : <b>"
+            + fmt_montant(elec.get("estimation"))
+            + "</b> — écrite avant le calcul, elle ne peut plus "
+              "changer.</div>",
+            unsafe_allow_html=True)
         options_taille = ["", "petit", "moyen", "grand", "manuel"]
         st.selectbox("Taille de l'appartement", options_taille,
                      index=options_taille.index(taille_stockee)
@@ -2698,8 +2741,7 @@ def page_s4(compte, dossier, profil):
                      "<div class='part'><div>TA PART (50 %)</div>"
                      f"<div>{fmt_montant(calcul['part'])}</div></div></div>")
             st.markdown(html, unsafe_allow_html=True)
-            estimation_vive = st.session_state.get(
-                "s4_elec_estimation", elec.get("estimation"))
+            estimation_vive = elec.get("estimation")
             if estimation_vive is not None:
                 st.markdown(
                     "<div class='s4-part'>TON ESTIMATION : <b>"
@@ -2821,7 +2863,7 @@ def page_s4(compte, dossier, profil):
                         unsafe_allow_html=True)
 
     # --- L'addition du mois : ce qui sortira du compte. ---
-    saisie_vive = _recueillir_s4()
+    saisie_vive = _recueillir_s4(elec.get("estimation"))
     totaux = donnees.totaux_s4(saisie_vive)
     st.markdown(
         "<div class='s4-total'><div class='titre'>L'ADDITION DU MOIS</div>"
@@ -2848,12 +2890,12 @@ def page_s4(compte, dossier, profil):
     with col_enr:
         if st.button("Enregistrer", use_container_width=True):
             donnees.enregistrer_s4(MAGASIN, compte["identifiant"],
-                                   _recueillir_s4())
+                                   _recueillir_s4(elec.get("estimation")))
             st.success("Tes factures sont enregistrées.")
     with col_fin:
         if st.button("J'ai terminé mes services", type="primary",
                      use_container_width=True):
-            saisie = _recueillir_s4()
+            saisie = _recueillir_s4(elec.get("estimation"))
             donnees.enregistrer_s4(MAGASIN, compte["identifiant"], saisie)
             manques = donnees.s4_manquants(saisie)
             if manques:
@@ -2982,7 +3024,9 @@ def page_s5(compte, dossier, profil):
         "<div class='magasin'>MARCHÉ DE LA COLOC · CIRCULAIRE DE LA SEMAINE</div>"
         "<h2>S5 · TON TRANSPORT ET TES MENUS</h2>"
         "<div class='aide'>Deux planifications qui reviennent chaque mois : "
-        "comment tu te déplaces, et ce que tu manges. Choisis d'abord ta "
+        "comment tu te déplaces, et ce que tu manges. Tu commences par "
+        "tes deux estimations : elles se verrouillent et débloquent "
+        "tout le reste. Choisis ensuite ta "
         "passe de transport. Ensuite, remplis ton semainier : 7 jours, "
         "4 repas par jour, aucune case vide. Pour chaque repas, écris son "
         "nom, puis ses ingrédients : le prix de l'article au magasin, le "
@@ -2994,31 +3038,66 @@ def page_s5(compte, dossier, profil):
         "<div class='s5-burst'>7 JOURS<br>28 REPAS</div></div>",
         unsafe_allow_html=True)
 
-    # --- La boucle en 3 temps, volet prédiction. ---
+    # --- La boucle en 3 temps, volet prédiction. Les deux
+    # estimations se verrouillent et débloquent le reste de la
+    # section (même règle que la S4, 28 nov. 2026). ---
     estimations = s5.get("estimations") or {}
+    verrouillees = (estimations.get("epicerie_semaine") is not None
+                    and estimations.get("transport_mois") is not None)
     with st.container(key="s5_estimations"):
         st.markdown(
             "<div class='passe-titre'>AVANT DE PLANIFIER : TES "
             "ESTIMATIONS</div>"
             "<div class='pf-note'>Écris tes estimations d'abord, "
-            "sans calculer. À la fin de la section, tu les compareras "
+            "sans calculer. Dès que tu les verrouilles, le reste de "
+            "la section se débloque, et elles ne pourront plus être "
+            "changées. À la fin de la section, tu les compareras "
             "aux vrais totaux et tu expliqueras l'écart.</div>",
             unsafe_allow_html=True)
-        col_est1, col_est2 = st.columns(2)
-        with col_est1:
-            st.number_input(
-                "Une semaine d'épicerie pour 2 personnes coûtera "
-                "environ combien ? ($)",
-                value=estimations.get("epicerie_semaine"),
-                min_value=0.0, step=5.0, format="%.2f",
-                key="s5_est_epicerie")
-        with col_est2:
-            st.number_input(
-                "Te déplacer pendant un mois te coûtera environ "
-                "combien ? ($)",
-                value=estimations.get("transport_mois"),
-                min_value=0.0, step=5.0, format="%.2f",
-                key="s5_est_transport")
+        if verrouillees:
+            st.markdown(
+                "<div class='pf-note'>TES ESTIMATIONS (verrouillées) : "
+                "épicerie, une semaine pour 2 : <b>"
+                + fmt_montant(estimations.get("epicerie_semaine"))
+                + "</b> · transport, un mois : <b>"
+                + fmt_montant(estimations.get("transport_mois"))
+                + "</b> — écrites avant de planifier, elles ne "
+                  "peuvent plus changer.</div>",
+                unsafe_allow_html=True)
+        else:
+            col_est1, col_est2 = st.columns(2)
+            with col_est1:
+                st.number_input(
+                    "Une semaine d'épicerie pour 2 personnes coûtera "
+                    "environ combien ? ($)",
+                    value=estimations.get("epicerie_semaine"),
+                    min_value=0.0, step=5.0, format="%.2f",
+                    key="s5_est_epicerie")
+            with col_est2:
+                st.number_input(
+                    "Te déplacer pendant un mois te coûtera environ "
+                    "combien ? ($)",
+                    value=estimations.get("transport_mois"),
+                    min_value=0.0, step=5.0, format="%.2f",
+                    key="s5_est_transport")
+            if st.button("Verrouiller mes estimations",
+                         type="primary", key="s5_verrouiller_est"):
+                epi = st.session_state.get("s5_est_epicerie")
+                tra = st.session_state.get("s5_est_transport")
+                if (not epi or float(epi) <= 0
+                        or not tra or float(tra) <= 0):
+                    st.error("Écris tes deux estimations, chacune "
+                             "plus grande que 0 $ : elles comptent.")
+                else:
+                    s5_ver = donnees.obtenir_s5(dossier)
+                    s5_ver["estimations"] = {
+                        "epicerie_semaine": float(epi),
+                        "transport_mois": float(tra)}
+                    donnees.enregistrer_s5(MAGASIN, identifiant,
+                                           s5_ver)
+                    st.rerun()
+    if not verrouillees:
+        return
 
     # --- La passe de transport. ---
     modes = list(donnees.MODES_TRANSPORT)
