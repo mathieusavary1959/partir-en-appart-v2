@@ -1446,7 +1446,8 @@ def lire_journal_prof(magasin):
 def s6_par_defaut():
     return {"estimation_solde": None, "explication_ecart": "",
             "plus_gros_poste": "", "ajustement": "",
-            "justification": ""}
+            "justification": "", "imprevu_numero": None,
+            "imprevu_montant": None, "imprevu_explication": ""}
 
 
 def obtenir_s6(dossier):
@@ -1536,6 +1537,15 @@ def s6_manquants(s6, budget):
                        "budget calculé par l'application.")
     if not (s6.get("plus_gros_poste") or "").strip():
         manques.append("Identifie ton plus gros poste de dépense.")
+    if not s6.get("imprevu_numero"):
+        manques.append("Inscris le numéro de ta carte d'imprévu "
+                       "pigée en classe.")
+    if not s6.get("imprevu_montant"):
+        manques.append("Inscris le montant de ton imprévu.")
+    if not (s6.get("imprevu_explication") or "").strip():
+        manques.append("Explique comment tu absorberais ton "
+                       "imprévu : d'où vient l'argent, et ce que "
+                       "ça change à ton solde.")
     if budget and budget.get("solde_mensuel", 0) < 0:
         if not (s6.get("ajustement") or "").strip():
             manques.append("Ton budget est déficitaire : choisis un "
