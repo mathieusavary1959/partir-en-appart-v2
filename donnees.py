@@ -1419,9 +1419,14 @@ def obtenir_s6(dossier):
 
 
 def enregistrer_s6(magasin, identifiant, s6):
+    """Écrit la S6. L'estimation du solde, une fois posée, est
+    VERROUILLÉE, comme celles des S4 et S5 (28 nov. 2026)."""
     dossier = magasin.charger_dossier(identifiant)
     if dossier is None:
         raise ValueError(f"Dossier introuvable : {identifiant}")
+    ancienne = obtenir_s6(dossier).get("estimation_solde")
+    if ancienne is not None:
+        s6["estimation_solde"] = ancienne
     dossier["s6"] = s6
     magasin.sauvegarder_dossier(identifiant, dossier)
     return dossier
@@ -1482,7 +1487,9 @@ def s6_manquants(s6, budget):
     s6 = s6 or {}
     if s6.get("estimation_solde") is None:
         manques.append("Estime d'abord ton solde mensuel (ce qu'il "
-                       "te restera à la fin d'un mois type).")
+                       "te restera à la fin d'un mois type). Ton "
+                       "estimation se verrouille et débloque le "
+                       "budget.")
     if not (s6.get("explication_ecart") or "").strip():
         manques.append("Explique l'écart entre ton estimation et le "
                        "budget calculé par l'application.")
