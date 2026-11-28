@@ -610,6 +610,8 @@ def s3_par_defaut():
     catalogue, les électroménagers, la note sur la chambre du coloc
     et les 3 concessions de fin de section."""
     return {
+        "estimation": None,
+        "priorites": ["", "", ""],
         "choix": {piece: {} for piece in CATALOGUE_S3},
         "electro": {},
         "note_coloc": "",
@@ -633,6 +635,18 @@ def obtenir_s3(dossier):
             s3["choix"][piece] = {}
     if not isinstance(s3.get("electro"), dict):
         s3["electro"] = {}
+    priorites = s3.get("priorites")
+    if not isinstance(priorites, list):
+        priorites = []
+    priorites = [str(p or "") for p in priorites[:3]]
+    while len(priorites) < 3:
+        priorites.append("")
+    s3["priorites"] = priorites
+    if s3.get("estimation") is not None:
+        try:
+            s3["estimation"] = float(s3["estimation"])
+        except (TypeError, ValueError):
+            s3["estimation"] = None
     concessions = s3.get("concessions")
     if not isinstance(concessions, list):
         concessions = []
@@ -730,6 +744,17 @@ def s3_manquants(s3):
     """
     manques = []
     s3 = s3 or {}
+    estimation = s3.get("estimation")
+    if not estimation or float(estimation) <= 0:
+        manques.append(
+            "Avant de choisir : écris ton estimation du coût total "
+            "de ton installation (ta part), avant de regarder les "
+            "prix.")
+    for i, priorite in enumerate(s3.get("priorites") or [], start=1):
+        if not str(priorite or "").strip():
+            manques.append(
+                f"Priorité {i} : nomme une chose où tu ne veux pas "
+                "couper, en tes mots.")
     choix = s3.get("choix") or {}
     for piece, infos in CATALOGUE_S3.items():
         manquants = [nom for nom, _p, _o in infos["elements"]
