@@ -91,7 +91,7 @@ def _chemins_profils():
 
 
 def charger_profils():
-    """Retourne la liste des 30 profils, triée par numéro."""
+    """Retourne la liste des profils, triée par numéro."""
     global _cache_profils
     if _cache_profils is None:
         for chemin in _chemins_profils():
