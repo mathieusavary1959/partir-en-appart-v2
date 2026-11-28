@@ -1906,6 +1906,34 @@ def html_porte_accueil(compte, dossier, profil):
         "</div></div>")
 
 
+def _barre_sections(courante, dossier, avant_depart=None):
+    """La barre des sections, en haut de chaque section : l'élève
+    saute directement d'une section à l'autre, sans repasser par
+    l'accueil (demande de Mathieu, 28 novembre 2026). La section
+    courante est désactivée ; un crochet marque les sections
+    terminées. `avant_depart` : fonction à appeler avant de quitter
+    la page (la S5 photographie sa saisie en partant)."""
+    progression = (dossier or {}).get("progression", {})
+    codes = ["S1", "S2", "S3", "S4", "S5", "S6", "S7"]
+    cols = st.columns([1.3] + [1] * len(codes))
+    with cols[0]:
+        if st.button("Accueil", key=f"nav_{courante}_accueil"):
+            if avant_depart is not None:
+                avant_depart()
+            aller("accueil")
+    for i, code in enumerate(codes):
+        with cols[i + 1]:
+            etiquette = code + (" ✓" if progression.get(code) == "fait"
+                                else "")
+            if code == courante:
+                st.button(etiquette, key=f"nav_{courante}_{code}",
+                          disabled=True)
+            elif st.button(etiquette, key=f"nav_{courante}_{code}"):
+                if avant_depart is not None:
+                    avant_depart()
+                aller(code.lower())
+
+
 def page_accueil(compte, dossier, profil):
     st.markdown(html_porte_accueil(compte, dossier, profil),
                 unsafe_allow_html=True)
@@ -1938,8 +1966,7 @@ def rang(label, valeur):
 
 
 def page_s1(compte, dossier, profil):
-    if st.button("Retour à l'accueil"):
-        aller("accueil")
+    _barre_sections("S1", dossier)
     coloc = profil["coloc"]
     total_mois = (float(profil["revenu_net_mensuel"])
                   + float(profil["aide_parents_mensuelle"])
@@ -2096,8 +2123,7 @@ def _recueillir_s2():
 
 
 def page_s2(compte, dossier, profil):
-    if st.button("Retour à l'accueil"):
-        aller("accueil")
+    _barre_sections("S2", dossier)
     s2 = donnees.obtenir_s2(dossier)
     deja_fait = dossier.get("progression", {}).get("S2") == "fait"
     choix_affiche = st.session_state.get("s2_choix", s2.get("choix"))
@@ -2276,8 +2302,7 @@ def _jauge_s3_html(total):
 
 
 def page_s3(compte, dossier, profil):
-    if st.button("Retour à l'accueil", key="s3_retour"):
-        aller("accueil")
+    _barre_sections("S3", dossier)
     identifiant = compte["identifiant"]
     s3 = donnees.obtenir_s3(dossier)
     if dossier.get("progression", {}).get("S3") == "fait":
@@ -2479,8 +2504,7 @@ def _recueillir_s4():
 
 
 def page_s4(compte, dossier, profil):
-    if st.button("Retour à l'accueil"):
-        aller("accueil")
+    _barre_sections("S4", dossier)
     s4 = donnees.obtenir_s4(dossier)
     deja_fait = dossier.get("progression", {}).get("S4") == "fait"
 
@@ -2829,9 +2853,7 @@ def _jour_complet(jour):
 
 
 def page_s5(compte, dossier, profil):
-    if st.button("Retour à l'accueil", key="s5_retour"):
-        _snapshot_s5()
-        aller("accueil")
+    _barre_sections("S5", dossier, avant_depart=_snapshot_s5)
     identifiant = compte["identifiant"]
     s5 = donnees.obtenir_s5(dossier)
     if st.session_state.get("_s5_charge") != identifiant:
@@ -3151,8 +3173,8 @@ def page_sections(compte, dossier, profil):
     progression = dossier.get("progression", {})
     completions = dossier.get("completions") or {}
     courante = donnees.section_courante(dossier)
-    points = {"S1": 10, "S2": 15, "S3": 25, "S4": 15, "S5": 15,
-              "S6": 10, "S7": 10}
+    points = {"S1": 5, "S2": 15, "S3": 30, "S4": 15, "S5": 15,
+              "S6": 15, "S7": 5}
     univers = {"S1": "La fiche de ton cas",
                "S2": "Les petites annonces",
                "S3": "Le jour d'emménagement",
@@ -3395,6 +3417,7 @@ def _affiche_points(valeur):
 
 # ------------------------------------------------------------------ page S6
 def page_s6(compte, dossier, profil):
+    _barre_sections("S6", dossier)
     identifiant = compte["identifiant"]
     budget = donnees.budget_mensuel(dossier, profil)
     s6 = donnees.obtenir_s6(dossier)
@@ -3534,6 +3557,7 @@ def page_s6(compte, dossier, profil):
 
 # ------------------------------------------------------------------ page S7
 def page_s7(compte, dossier, profil):
+    _barre_sections("S7", dossier)
     identifiant = compte["identifiant"]
     s7 = donnees.obtenir_s7(dossier)
     budget = donnees.budget_mensuel(dossier, profil)
