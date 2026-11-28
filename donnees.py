@@ -864,10 +864,17 @@ def obtenir_s4(dossier):
 
 
 def enregistrer_s4(magasin, identifiant, s4):
-    """Écrit la S4 dans le dossier stocké et retourne le dossier."""
+    """Écrit la S4 dans le dossier stocké et retourne le dossier.
+    L'estimation d'électricité, une fois posée, est VERROUILLÉE :
+    aucun enregistrement ne peut la remplacer (demande de Mathieu,
+    28 nov. 2026 : l'élève estime avant de voir le calcul et ne
+    peut pas refaire son estimation à l'envers)."""
     dossier = magasin.charger_dossier(identifiant)
     if dossier is None:
         raise ValueError(f"Dossier introuvable : {identifiant}")
+    ancienne = obtenir_s4(dossier)["electricite"].get("estimation")
+    if ancienne is not None:
+        s4.setdefault("electricite", {})["estimation"] = ancienne
     dossier["s4"] = s4
     magasin.sauvegarder_dossier(identifiant, dossier)
     return dossier
@@ -943,6 +950,10 @@ def s4_manquants(s4):
     manques = []
     s4 = s4 or {}
     elec = s4.get("electricite") or {}
+    if elec.get("estimation") is None:
+        manques.append("Électricité : écris d'abord ton estimation "
+                       "de ta part par mois. Elle débloque le reste "
+                       "de la section et ne pourra plus être changée.")
     taille = elec.get("taille") or ""
     if not taille:
         manques.append("Électricité : choisis la taille de ton "
@@ -951,10 +962,6 @@ def s4_manquants(s4):
         manques.append("Électricité : ta saisie manuelle est à 0 kWh, "
                        "aucun calcul n'est possible.")
     if taille and resoudre_kwh(elec) > 0:
-        if elec.get("estimation") is None:
-            manques.append("Électricité : avant le calcul, estime "
-                           "combien ta part d'électricité coûtera "
-                           "par mois.")
         if not (s4.get("explication_elec") or "").strip():
             manques.append("Électricité : explique l'écart entre ton "
                            "estimation et le résultat du calcul "
@@ -1170,10 +1177,17 @@ def obtenir_s5(dossier):
 
 
 def enregistrer_s5(magasin, identifiant, s5):
-    """Écrit la S5 dans le dossier et le sauvegarde. Renvoie le dossier."""
+    """Écrit la S5 dans le dossier et le sauvegarde. Renvoie le dossier.
+    Les deux estimations (épicerie, transport), une fois posées,
+    sont VERROUILLÉES, comme celle de la S4 (28 nov. 2026)."""
     dossier = magasin.charger_dossier(identifiant)
     if dossier is None:
         raise ValueError("Dossier introuvable pour " + str(identifiant))
+    anciennes = obtenir_s5(dossier).get("estimations") or {}
+    nouvelles = s5.setdefault("estimations", {})
+    for cle in ("epicerie_semaine", "transport_mois"):
+        if anciennes.get(cle) is not None:
+            nouvelles[cle] = anciennes[cle]
     dossier["s5"] = s5
     magasin.sauvegarder_dossier(identifiant, dossier)
     return dossier
@@ -1233,10 +1247,14 @@ def s5_manquants(s5):
     explications = (s5 or {}).get("explications") or {}
     if estimations.get("epicerie_semaine") is None:
         manques.append("Épicerie : avant de planifier, estime le coût "
-                       "d'une semaine d'épicerie pour 2 personnes.")
+                       "d'une semaine d'épicerie pour 2 personnes. "
+                       "Ton estimation se verrouille et débloque le "
+                       "reste de la section.")
     if estimations.get("transport_mois") is None:
         manques.append("Transport : avant de choisir, estime combien "
-                       "te déplacer te coûtera par mois.")
+                       "te déplacer te coûtera par mois. Ton estimation "
+                       "se verrouille et débloque le reste de la "
+                       "section.")
     if not (explications.get("epicerie") or "").strip():
         manques.append("Épicerie : explique l'écart entre ton "
                        "estimation et le total de ta semaine type "
