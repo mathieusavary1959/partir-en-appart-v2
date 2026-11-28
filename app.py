@@ -110,6 +110,56 @@ p, li, label{ color:var(--texte); }
   padding:.18rem .55rem; border-radius:6px; display:inline-block;
 }
 
+/* Alertes Streamlit (st.error, st.success, st.warning, st.info) :
+   leur fond pâle d'origine hérite du texte presque blanc de l'app,
+   ce qui donnait du blanc sur blanc (vu dans la console, « Code
+   incorrect » illisible, 28 nov. 2026). Fond opaque et texte forcé
+   pour chaque type, partout dans l'application. */
+[data-testid="stAlert"]{
+  background:#2A2620 !important; border:1.5px solid #B9B09A;
+  border-radius:10px;
+}
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] p,
+[data-testid="stAlert"] [data-testid="stMarkdownContainer"] li{
+  color:#F5F2EA !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"]){
+  background:#FDECEC !important; border-color:#A93226;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"])
+  [data-testid="stMarkdownContainer"] p,
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"])
+  [data-testid="stMarkdownContainer"] li{
+  color:#7A1F1A !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"]){
+  background:#E7F6EC !important; border-color:#2E7D32;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"])
+  [data-testid="stMarkdownContainer"] p,
+[data-testid="stAlert"]:has([data-testid="stAlertContentSuccess"])
+  [data-testid="stMarkdownContainer"] li{
+  color:#14532D !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"]){
+  background:#FFF4D6 !important; border-color:#B07B1E;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"])
+  [data-testid="stMarkdownContainer"] p,
+[data-testid="stAlert"]:has([data-testid="stAlertContentWarning"])
+  [data-testid="stMarkdownContainer"] li{
+  color:#6B4A00 !important;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"]){
+  background:#E8F1FA !important; border-color:#0B5FA5;
+}
+[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"])
+  [data-testid="stMarkdownContainer"] p,
+[data-testid="stAlert"]:has([data-testid="stAlertContentInfo"])
+  [data-testid="stMarkdownContainer"] li{
+  color:#123E63 !important;
+}
+
 /* Widgets : les formulaires sont des papiers sur le mur */
 .stTextInput input{
   background:#FFFFFF !important; color:var(--encre) !important;
