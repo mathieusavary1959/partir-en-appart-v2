@@ -470,7 +470,22 @@ def loyer_choisi(s2):
 
 
 # ------------------------------------------------------------------------ S3
-PLAFOND_INSTALLATION = 2500.0
+PLAFOND_INSTALLATION = 2750.0
+
+# Plancher d'installation (choix de Mathieu, 28 novembre 2026) :
+# en dessous de 1 800 $ (part de l'élève), l'appartement n'est pas
+# vraiment équipé pour durer. Le plancher ferme la porte au panier
+# tout Économique (752 $) sans compliquer la mécanique : la jauge
+# affiche une fourchette, de 1 800 $ à 2 750 $. Paniers de preuve :
+# milieu raisonnable (10 gros éléments en Standard) = 1 807 $ ;
+# tout Standard = 2 626,50 $ ; tout Standard + frigo et cuisinière
+# usagés = 2 901,50 $ (concessions requises, voulu).
+PLANCHER_INSTALLATION = 1800.0
+
+# Contrainte simple de la S3 (choix de Mathieu, 28 novembre 2026) :
+# au plus 3 éléments au niveau Confort dans tout l'appartement
+# (les électroménagers ne comptent pas, leur échelle est différente).
+MAX_CONFORT_S3 = 3
 PIECE_COLOC = "La chambre de mon coloc"
 
 # Catalogue S3 (refonte simplifiée, décisions de Mathieu des 26 et
@@ -481,8 +496,10 @@ PIECE_COLOC = "La chambre de mon coloc"
 # communes : le prix affiché est le prix total, la part de l'élève
 # (50 %) est calculée par l'application. Ma chambre : 100 % élève.
 # La chambre du coloc : aucun prix, une mention suffit.
-# Plafond d'installation : 2 500 $ (part de l'élève), tranché le
-# 27 novembre 2026.
+# Fourchette d'installation (part de l'élève) : plancher de
+# 1 800 $ et plafond de 2 750 $, tranchés le 28 novembre 2026
+# (le plafond de 2 500 $ du 27 novembre ne tenait plus avec le
+# catalogue enrichi : le panier tout Standard vaut 2 626,50 $).
 NIVEAUX_S3 = ("Économique", "Standard", "Confort")
 LIBELLE_PASSE = "Je m'en passe"
 
@@ -493,6 +510,11 @@ CATALOGUE_S3 = {
         ("Chaise de bureau", {"Économique": 30, "Standard": 90, "Confort": 200}, False),
         ("Commode", {"Économique": 50, "Standard": 180, "Confort": 320}, False),
         ("Lampe", {"Économique": 15, "Standard": 40, "Confort": 80}, False),
+        ("Literie (draps, oreillers et couette)", {"Économique": 35, "Standard": 90, "Confort": 180}, False),
+        ("Panier à linge", {"Économique": 8, "Standard": 20, "Confort": 40}, False),
+        ("Cintres et rangement de garde-robe", {"Économique": 8, "Standard": 20, "Confort": 45}, False),
+        ("Table de chevet", {"Économique": 20, "Standard": 60, "Confort": 130}, True),
+        ("Ventilateur", {"Économique": 15, "Standard": 40, "Confort": 85}, True),
         ("Rideaux", {"Économique": 20, "Standard": 50, "Confort": 100}, True),
         ("Miroir", {"Économique": 0, "Standard": 25, "Confort": 60}, True),
         ("Petit rangement", {"Économique": 0, "Standard": 40, "Confort": 120}, True),
@@ -506,6 +528,12 @@ CATALOGUE_S3 = {
         ("Cafetière", {"Économique": 0, "Standard": 40, "Confort": 110}, True),
         ("Poubelle et bac de recyclage", {"Économique": 15, "Standard": 30, "Confort": 60}, False),
         ("Linges et essentiels de cuisine", {"Économique": 20, "Standard": 45, "Confort": 80}, False),
+        ("Planche à découper et couteaux", {"Économique": 10, "Standard": 30, "Confort": 70}, False),
+        ("Égouttoir à vaisselle", {"Économique": 6, "Standard": 15, "Confort": 35}, False),
+        ("Bouilloire", {"Économique": 12, "Standard": 30, "Confort": 65}, True),
+        ("Plats de conservation", {"Économique": 8, "Standard": 25, "Confort": 55}, True),
+        ("Mélangeur", {"Économique": 20, "Standard": 55, "Confort": 130}, True),
+        ("Friteuse à air", {"Économique": 25, "Standard": 80, "Confort": 170}, True),
     ]},
     "Salon": {"partage": True, "elements": [
         ("Divan", {"Économique": 100, "Standard": 450, "Confort": 900}, False),
@@ -514,6 +542,10 @@ CATALOGUE_S3 = {
         ("Lampe", {"Économique": 15, "Standard": 45, "Confort": 90}, False),
         ("Tapis", {"Économique": 0, "Standard": 60, "Confort": 160}, True),
         ("Bibliothèque", {"Économique": 0, "Standard": 50, "Confort": 140}, True),
+        ("Meuble télé", {"Économique": 20, "Standard": 70, "Confort": 160}, True),
+        ("Rideaux", {"Économique": 12, "Standard": 35, "Confort": 80}, True),
+        ("Fauteuil", {"Économique": 35, "Standard": 130, "Confort": 300}, True),
+        ("Plantes et décoration", {"Économique": 8, "Standard": 30, "Confort": 70}, True),
     ]},
     "Salle de bain": {"partage": True, "elements": [
         ("Rideau de douche et anneaux", {"Économique": 15, "Standard": 30, "Confort": 55}, False),
@@ -521,6 +553,10 @@ CATALOGUE_S3 = {
         ("Rangement pharmacie", {"Économique": 0, "Standard": 40, "Confort": 110}, True),
         ("Poubelle", {"Économique": 8, "Standard": 18, "Confort": 35}, False),
         ("Serviettes et essentiels", {"Économique": 25, "Standard": 60, "Confort": 110}, False),
+        ("Brosse et déboucheur", {"Économique": 5, "Standard": 12, "Confort": 25}, False),
+        ("Trousse de premiers soins", {"Économique": 8, "Standard": 22, "Confort": 40}, False),
+        ("Balance", {"Économique": 8, "Standard": 22, "Confort": 45}, True),
+        ("Porte-serviettes", {"Économique": 8, "Standard": 25, "Confort": 55}, True),
     ]},
     "Entrée et rangement": {"partage": True, "elements": [
         ("Tapis d'entrée", {"Économique": 15, "Standard": 35, "Confort": 70}, False),
@@ -528,6 +564,11 @@ CATALOGUE_S3 = {
         ("Rangement à chaussures", {"Économique": 0, "Standard": 35, "Confort": 90}, True),
         ("Aspirateur", {"Économique": 50, "Standard": 130, "Confort": 280}, False),
         ("Balai, vadrouille et produits de départ", {"Économique": 25, "Standard": 55, "Confort": 100}, False),
+        ("Trousse d'outils de base", {"Économique": 15, "Standard": 45, "Confort": 95}, False),
+        ("Multiprise et rallonge", {"Économique": 6, "Standard": 18, "Confort": 35}, False),
+        ("Séchoir à linge", {"Économique": 10, "Standard": 28, "Confort": 55}, True),
+        ("Bac de rangement", {"Économique": 6, "Standard": 18, "Confort": 40}, True),
+        ("Fer et planche à repasser", {"Économique": 12, "Standard": 40, "Confort": 90}, True),
     ]},
 }
 
@@ -540,6 +581,8 @@ CATALOGUE_ELECTRO = [
     ("Laveuse", {"Buanderie de l'immeuble": 0, "Usagé": 300, "Neuf": 700}, False),
     ("Sécheuse", {"Buanderie de l'immeuble": 0, "Usagé": 300, "Neuf": 700}, False),
     ("Lave-vaisselle", {"Je m'en passe": 0, "Usagé": 250, "Neuf": 650}, True),
+    ("Congélateur", {"Je m'en passe": 0, "Usagé": 180, "Neuf": 420}, True),
+    ("Climatiseur portatif", {"Je m'en passe": 0, "Usagé": 150, "Neuf": 380}, True),
 ]
 
 
@@ -664,12 +707,25 @@ def totaux_s3(s3):
             "total": total_installation(s3)}
 
 
+def compter_confort(s3):
+    """Le nombre d'éléments au niveau Confort dans les pièces du
+    catalogue (les électroménagers ne comptent pas)."""
+    choix = (s3 or {}).get("choix") or {}
+    total = 0
+    for piece in CATALOGUE_S3:
+        for niveau in (choix.get(piece) or {}).values():
+            if niveau == "Confort":
+                total += 1
+    return total
+
+
 def s3_manquants(s3):
     """Ce qu'il manque pour terminer la S3 (liste vide = complète).
 
     Il faut : un niveau choisi pour chaque élément du catalogue et
     chaque électroménager, le total de l'installation sous le
-    plafond de 2 500 $ (part de l'élève), et les 3 concessions
+    entre le plancher de 1 800 $ et le plafond de 2 750 $ (part de
+    l'élève), et les 3 concessions
     écrites et expliquées.
     """
     manques = []
@@ -692,7 +748,22 @@ def s3_manquants(s3):
         manques.append(
             "Électroménagers : choisis une option pour "
             + ", ".join(manquants_e) + ".")
+    nb_confort = compter_confort(s3)
+    if nb_confort > MAX_CONFORT_S3:
+        manques.append(
+            f"Tu as {nb_confort} éléments au niveau Confort : "
+            f"le maximum est de {MAX_CONFORT_S3} dans tout "
+            "l'appartement. Baisse le niveau des autres, puis "
+            "explique ton choix dans tes concessions.")
     total = total_installation(s3)
+    if 0 < total < PLANCHER_INSTALLATION:
+        manques.append(
+            f"Ton installation coûte {_fmt_montant(total)} (ta part), "
+            f"sous le plancher de "
+            f"{_fmt_montant(PLANCHER_INSTALLATION)} : en dessous, "
+            "l'appartement n'est pas vraiment équipé pour durer. "
+            "Améliore le niveau de quelques éléments qui comptent "
+            "pour toi.")
     if total > PLAFOND_INSTALLATION:
         manques.append(
             f"Ton installation coûte {_fmt_montant(total)} (ta part), "
