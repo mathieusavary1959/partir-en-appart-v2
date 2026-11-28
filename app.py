@@ -701,6 +701,12 @@ div[class*="st-key-sec_s"] button:hover{
 .s3-jauge .remplissage{ height:100%; background:linear-gradient(90deg,#2FA84F,#7CC24A); }
 .s3-jauge .remplissage.presque{ background:linear-gradient(90deg,#E3B505,#FF7A45); }
 .s3-jauge .remplissage.depasse{ background:linear-gradient(90deg,#D93A2B,#B01E12); }
+.st-key-s3_avant{ background:linear-gradient(165deg,#FFFDF6,#F6EEDA);
+  border:1.5px solid #B9B09A; border-radius:12px; padding:14px 16px;
+  box-shadow:0 10px 24px rgba(0,0,0,.35); margin-top:12px; }
+.s3-question{ font-family:"Special Elite",monospace; font-size:13.5px;
+  color:#8C2B1D; margin:2px 0 6px; }
+.s3-legende{ font-size:14.5px; line-height:1.5; color:#2A2620; }
 .s3-jauge-carte{ background:linear-gradient(165deg,#FFFDF6,#F6EEDA);
   border:1.5px solid #B9B09A; border-radius:12px; padding:12px 16px;
   box-shadow:0 10px 24px rgba(0,0,0,.35); margin-top:10px; }
@@ -2280,7 +2286,15 @@ def _recueillir_s3(stocke):
                 (stocke.get("concessions") or
                  [{"quoi": "", "explication": ""}] * 3)[i]["explication"]),
         })
+    priorites = []
+    for i in range(3):
+        stockees = stocke.get("priorites") or ["", "", ""]
+        priorites.append(st.session_state.get(
+            f"s3_prio{i}", stockees[i] if i < len(stockees) else ""))
     return {"choix": choix, "electro": electro,
+            "estimation": st.session_state.get(
+                "s3_estimation", stocke.get("estimation")),
+            "priorites": priorites,
             "note_coloc": st.session_state.get(
                 "s3_note_coloc", stocke.get("note_coloc") or ""),
             "concessions": concessions}
@@ -2304,6 +2318,19 @@ def _jauge_s3_html(total):
            "quelques éléments</b>"
            if 0 < total < donnees.PLANCHER_INSTALLATION else "")
         + "</div></div>")
+
+
+QUESTIONS_S3 = {
+    "Ma chambre": "Où dors-tu, concrètement ?",
+    "Cuisine": "Avec quoi cuisines-tu, du déjeuner au souper ?",
+    "Salon": "Où vous asseyez-vous pour relaxer ou recevoir "
+             "quelqu'un ?",
+    "Salle de bain": "Comment organises-tu la salle de bain pour "
+                     "deux personnes le matin ?",
+    "Entrée et rangement": "Où mets-tu les manteaux, les bottes et "
+                           "les souliers en entrant, surtout "
+                           "l'hiver ?",
+}
 
 
 def page_s3(compte, dossier, profil):
@@ -2331,6 +2358,44 @@ def page_s3(compte, dossier, profil):
         "de côté.</div></div>",
         unsafe_allow_html=True)
 
+    st.markdown(
+        "<div class='s3-jauge-carte s3-legende'>"
+        "<b>Ce que les niveaux veulent dire</b><br>"
+        "<b>Économique (usagé)</b> : le moins cher, mais c'est "
+        "usagé : ça peut briser dans l'année, sans garantie.<br>"
+        "<b>Standard (neuf d'entrée de gamme)</b> : neuf, avec "
+        "garantie, tient quelques années sans souci.<br>"
+        "<b>Confort (neuf supérieur)</b> : plus durable et plus "
+        "agréable, mais chaque Confort mange une grosse part de "
+        "ton budget. Maximum 3.</div>",
+        unsafe_allow_html=True)
+
+    with st.container(key="s3_avant"):
+        st.markdown(
+            "<div class='s3-piece-nom'>AVANT DE CHOISIR</div>"
+            "<div class='s3-sous'>Engage-toi avant de regarder les "
+            "prix : ton estimation et tes 3 priorités, les choses "
+            "où tu ne veux pas couper. À la fin, tes concessions "
+            "devront tenir avec tes priorités.</div>",
+            unsafe_allow_html=True)
+        st.number_input(
+            "Ton estimation : combien coûtera ton installation "
+            "au total, pour ta part, selon toi ?",
+            min_value=0.0, step=50.0,
+            value=(float(s3["estimation"])
+                   if s3.get("estimation") else None),
+            placeholder="Écris un montant, ex. 2 000",
+            key="s3_estimation")
+        for i in range(3):
+            stockees = s3.get("priorites") or ["", "", ""]
+            st.text_input(
+                f"Priorité {i + 1} : une chose où tu ne veux pas "
+                "couper",
+                value=stockees[i] if i < len(stockees) else "",
+                placeholder="Ex. : bien dormir, donc un vrai lit "
+                            "et un bon matelas",
+                key=f"s3_prio{i}")
+
     saisie = _recueillir_s3(s3)
     totaux = donnees.totaux_s3(saisie)
     st.markdown(_jauge_s3_html(totaux["total"]), unsafe_allow_html=True)
@@ -2341,6 +2406,13 @@ def page_s3(compte, dossier, profil):
         + (" · <b>trop de Confort : baisse le niveau d'un élément</b>"
            if nb_confort > donnees.MAX_CONFORT_S3 else "")
         + "</div>", unsafe_allow_html=True)
+    if saisie.get("estimation"):
+        st.markdown(
+            f"<div class='s3-jauge-carte s3-jauge-txt'>Ton "
+            f"estimation, avant les prix : "
+            f"{fmt_montant(saisie['estimation'])} · ton total en "
+            f"ce moment : {fmt_montant(totaux['total'])}</div>",
+            unsafe_allow_html=True)
 
     for i, piece in enumerate(_s3_pieces()):
         infos = donnees.CATALOGUE_S3[piece]
@@ -2353,6 +2425,11 @@ def page_s3(compte, dossier, profil):
                    "la moitié." if partage else
                    "Ta pièce à toi : 100 % à ta charge.")
                 + "</div>", unsafe_allow_html=True)
+            if QUESTIONS_S3.get(piece):
+                st.markdown(
+                    f"<div class='s3-question'>À réfléchir : "
+                    f"{QUESTIONS_S3[piece]}</div>",
+                    unsafe_allow_html=True)
             for j, (nom, prix, optionnel) in enumerate(infos["elements"]):
                 possibles = donnees.choix_possibles(prix, optionnel)
                 options = list(possibles)
@@ -2427,6 +2504,14 @@ def page_s3(compte, dossier, profil):
         unsafe_allow_html=True)
     st.markdown(_jauge_s3_html(totaux["total"]), unsafe_allow_html=True)
 
+    prios = [p for p in saisie.get("priorites") or []
+             if (p or "").strip()]
+    if prios:
+        st.markdown(
+            "<div class='s3-sous'><b>Tes priorités, écrites avant "
+            "les prix :</b> " + " · ".join(prios) + ". Tes "
+            "concessions doivent tenir avec elles.</div>",
+            unsafe_allow_html=True)
     st.markdown(
         "<div class='s3-sous'><b>Tes 3 concessions.</b> Pour "
         "respecter ton budget, tu as sûrement baissé le niveau d'un "
@@ -3357,7 +3442,9 @@ def page_guide(compte, dossier, profil):
          "entre <b>1 800 $ et 2 750 $</b> : en dessous de "
          "1 800 $, l'appartement n'est pas vraiment équipé pour "
          "durer ; si tu dépasses 2 750 $, tu dois redescendre "
-         "quelque part. Maximum 3 éléments Confort. À la fin, "
+         "quelque part. Maximum 3 éléments Confort. Tu commences "
+         "par ton estimation et tes 3 priorités, avant de "
+         "regarder les prix. À la fin, "
          "tu nommes tes "
          "<b>3 concessions</b> et tu les expliques : c'est ton "
          "jugement qui est noté."),
@@ -3725,6 +3812,16 @@ def _dossier_resume_md(identifiant, groupe, params=None, texte=False):
         f"{fmt_montant(budget['solde_mensuel'], signe=True)} · "
         f"premier mois (sorties) : "
         f"{fmt_montant(budget['premier_mois_sorties'])}")
+    if s3.get("estimation"):
+        lignes.append(
+            f"**Estimation S3 (avant les prix)** : "
+            f"{fmt_montant(s3['estimation'])} · total réel : "
+            f"{fmt_montant(donnees.total_installation(s3))}")
+    prios = [p for p in s3.get("priorites") or []
+             if (p or "").strip()]
+    if prios:
+        lignes.append(
+            "**Priorités S3 déclarées** : " + " · ".join(prios))
     s1 = donnees.obtenir_s1(dossier)
     if (s1.get("entente") or "").strip():
         lignes.append(
