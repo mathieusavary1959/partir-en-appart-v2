@@ -701,7 +701,11 @@ div[class*="st-key-sec_s"] button:hover{
 .s3-jauge .remplissage{ height:100%; background:linear-gradient(90deg,#2FA84F,#7CC24A); }
 .s3-jauge .remplissage.presque{ background:linear-gradient(90deg,#E3B505,#FF7A45); }
 .s3-jauge .remplissage.depasse{ background:linear-gradient(90deg,#D93A2B,#B01E12); }
-.s3-jauge-txt{ font-size:13.5px; color:#4A453C; margin-top:5px; font-weight:600; }
+.s3-jauge-carte{ background:linear-gradient(165deg,#FFFDF6,#F6EEDA);
+  border:1.5px solid #B9B09A; border-radius:12px; padding:12px 16px;
+  box-shadow:0 10px 24px rgba(0,0,0,.35); margin-top:10px; }
+.s3-jauge-carte .s3-jauge{ margin-top:2px; }
+.s3-jauge-txt{ font-size:15px; color:#2A2620; margin-top:7px; font-weight:600; }
 .s3-jauge-txt b{ color:var(--crayon); }
 .st-key-s3_piece_0 [data-testid="stCaptionContainer"] p, .st-key-s3_piece_1 [data-testid="stCaptionContainer"] p,
 .st-key-s3_piece_2 [data-testid="stCaptionContainer"] p, .st-key-s3_piece_3 [data-testid="stCaptionContainer"] p,
@@ -2288,6 +2292,7 @@ def _jauge_s3_html(total):
     classe = "depasse" if total > plafond else (
         "pleine" if total >= plafond * 0.9 else "")
     return (
+        "<div class='s3-jauge-carte'>"
         f"<div class='s3-jauge'><div class='remplissage {classe}' "
         f"style='width:{pct:.0f}%'></div></div>"
         f"<div class='s3-jauge-txt'>{fmt_montant(total)} sur "
@@ -2298,7 +2303,7 @@ def _jauge_s3_html(total):
            f"{fmt_montant(donnees.PLANCHER_INSTALLATION)} : améliore "
            "quelques éléments</b>"
            if 0 < total < donnees.PLANCHER_INSTALLATION else "")
-        + "</div>")
+        + "</div></div>")
 
 
 def page_s3(compte, dossier, profil):
@@ -2331,7 +2336,7 @@ def page_s3(compte, dossier, profil):
     st.markdown(_jauge_s3_html(totaux["total"]), unsafe_allow_html=True)
     nb_confort = donnees.compter_confort(saisie)
     st.markdown(
-        f"<div class='s3-jauge-txt'>Éléments Confort : "
+        f"<div class='s3-jauge-carte s3-jauge-txt'>Éléments Confort : "
         f"<b>{nb_confort} / {donnees.MAX_CONFORT_S3}</b>"
         + (" · <b>trop de Confort : baisse le niveau d'un élément</b>"
            if nb_confort > donnees.MAX_CONFORT_S3 else "")
