@@ -3614,16 +3614,46 @@ def page_s6(compte, dossier, profil):
         "<div class='s6-cahier'><h2>S6 · Mon budget</h2>"
         "<div>L'application assemble ton budget avec TES chiffres "
         "des sections S2 à S5. D'abord, estime ton solde de fin de "
-        "mois. Ensuite, regarde le budget ligne par ligne, "
-        "identifie ton plus gros poste et explique l'écart avec "
-        "ton estimation.</div></div>", unsafe_allow_html=True)
+        "mois : ton estimation se verrouille et débloque le budget, "
+        "impossible de la refaire après l'avoir vu. Ensuite, "
+        "regarde le budget ligne par ligne, identifie ton plus "
+        "gros poste et explique l'écart avec ton estimation.</div>"
+        "</div>", unsafe_allow_html=True)
 
-    estimation = st.number_input(
-        "1. Avant de regarder le budget : à la fin d'un mois type, "
-        "il te restera combien ? ($, négatif si tu penses finir "
-        "dans le rouge)",
-        value=s6.get("estimation_solde"), step=10.0, format="%.2f",
-        key="s6_estimation")
+    # --- Porte : l'estimation du solde d'abord, verrouillée
+    # (même règle que les S4 et S5, 28 nov. 2026). ---
+    if s6.get("estimation_solde") is None:
+        st.markdown(
+            "<div class='s6-cahier'><div>Avant tout le reste, "
+            "estime, sans regarder de chiffres : à la fin d'un mois "
+            "type, il te restera combien ? Dès que tu la verrouilles, "
+            "ton budget se débloque, et ton estimation ne pourra "
+            "plus être changée.</div></div>",
+            unsafe_allow_html=True)
+        st.number_input(
+            "1. À la fin d'un mois type, il te restera combien ? "
+            "($, négatif si tu penses finir dans le rouge)",
+            value=None, step=10.0, format="%.2f",
+            key="s6_estimation")
+        if st.button("Verrouiller mon estimation", type="primary",
+                     key="s6_verrouiller_est"):
+            valeur = st.session_state.get("s6_estimation")
+            if valeur is None:
+                st.error("Écris ton estimation, même négative si tu "
+                         "penses finir dans le rouge : elle compte.")
+            else:
+                s6_ver = donnees.obtenir_s6(dossier)
+                s6_ver["estimation_solde"] = float(valeur)
+                donnees.enregistrer_s6(MAGASIN, identifiant, s6_ver)
+                st.rerun()
+        return
+
+    estimation = s6.get("estimation_solde")
+    st.markdown(
+        f"<div class='note-crayon'>1. TON ESTIMATION "
+        f"(verrouillée) : {fmt_montant(estimation, signe=True)} — "
+        "écrite avant de voir le budget, elle ne peut plus "
+        "changer.</div>", unsafe_allow_html=True)
 
     lignes_html = ["<div class='s6-cahier'><div class='s6-ligne "
                    "entete'><span>Poste</span>"
