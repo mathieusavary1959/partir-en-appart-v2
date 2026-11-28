@@ -350,6 +350,7 @@ def nouveau_dossier(profil):
         "solde": float(profil["epargne_depart"]),
         "cree_le": maintenant_str(),
         "completions": {},
+        "connexions": [],
         "s1": s1_par_defaut(),
         "s2": s2_par_defaut(),
         "s3": s3_par_defaut(),
@@ -1355,11 +1356,51 @@ def _montants_section(dossier, code):
     return {}
 
 
+def journaliser_connexion(magasin, identifiant, mode):
+    """Consigne une connexion de l'élève dans le journal de bord de
+    son dossier : la preuve, pour l'enseignant et les parents, des
+    moments où l'élève s'est connecté (demande de Mathieu,
+    28 nov. 2026). Au plus une entrée par tranche de 15 minutes
+    (les rafraîchissements ne noient pas le journal), et on garde
+    les 300 dernières entrées. Le journal commence le jour de sa
+    mise en service : il ne dit rien des connexions d'avant."""
+    dossier = magasin.charger_dossier(identifiant)
+    if dossier is None:
+        return
+    journal = dossier.get("connexions")
+    if not isinstance(journal, list):
+        journal = []
+    maintenant = datetime.now(TZ)
+    if journal:
+        try:
+            derniere = datetime.strptime(
+                journal[-1]["quand"], "%Y-%m-%d %H:%M:%S").replace(
+                    tzinfo=TZ)
+            if (maintenant - derniere).total_seconds() < 900:
+                return
+        except Exception:
+            pass
+    journal.append({"quand": maintenant.strftime("%Y-%m-%d %H:%M:%S"),
+                    "mode": mode})
+    dossier["connexions"] = journal[-300:]
+    magasin.sauvegarder_dossier(identifiant, dossier)
+
+
+def resume_connexions(dossier):
+    """(nombre, première, dernière) des connexions consignées d'un
+    dossier ; (0, None, None) si le journal est vide."""
+    journal = (dossier or {}).get("connexions")
+    if not isinstance(journal, list) or not journal:
+        return 0, None, None
+    return (len(journal), journal[0].get("quand"),
+            journal[-1].get("quand"))
+
+
 def marquer_section_faite(magasin, identifiant, code_section):
     """Marque la section terminée ET consigne sa complétion : la date
     réelle et un instantané de ses montants, dans le dossier même.
-    Aucune pénalité de retard : les jalons sont une information,
-    pas une sanction (refonte du 27 novembre 2026)."""
+    Aucune date imposée : l'élève avance à son rythme (les jalons
+    ont été retirés le 28 novembre 2026, à sa demande)."""
     if code_section not in [c for c, _ in SECTIONS]:
         raise ValueError(f"Section inconnue : {code_section}")
     dossier = magasin.charger_dossier(identifiant)
