@@ -1033,10 +1033,10 @@ def inscrire(magasin, prenom, nom, groupe, cas_numero,
     try:
         cas = int(cas_numero)
     except (TypeError, ValueError):
-        return refus("Le numéro de ton cas doit être entre 1 et 30.")
+        return refus("Ce numéro de cas n'existe pas : vérifie le numéro pigé en classe.")
     profil = profil_par_numero(cas)
     if profil is None:
-        return refus("Le numéro de ton cas doit être entre 1 et 30.")
+        return refus("Ce numéro de cas n'existe pas : vérifie le numéro pigé en classe.")
     if len(mot_de_passe or "") < LONGUEUR_MIN_MOT_DE_PASSE:
         return refus("Ton mot de passe est trop court : il faut au moins "
                      f"{LONGUEUR_MIN_MOT_DE_PASSE} caractères.")
