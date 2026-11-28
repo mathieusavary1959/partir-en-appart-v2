@@ -3,16 +3,15 @@
 Univers figé le 28 octobre 2026 : « la porte de frigo » (voir la charte
 files/charte-univers-frigo.md du dossier du projet et la maquette v7).
 Inscription avec mot de passe, connexion, accueil en porte de frigo,
-section S1 en lecture, section S2 (les 3 annonces comparées, le choix,
-la justification, la capture) et section S3 (le jour de l'emménagement :
-les boîtes de déménagement par pièce, chaque achat prouvé par son lien,
-la facture d'électroménagers, le reçu de caisse sous le plafond de
-3 500 $) fonctionnelles, progression sauvegardée. La session survit au
-rafraîchissement de la page grâce à un jeton dans un cookie du
-navigateur, révoqué à la déconnexion et à la réinitialisation du mot
-de passe.
-Le calendrier de vie, la console du prof et les sections S4 à S7
-arrivent aux phases suivantes.
+sections S1 à S7 fonctionnelles, progression sauvegardée. La S3
+est un catalogue à menus déroulants (un niveau par élément, prix
+affichés) sous le plafond d'installation de 2 500 $ (part de
+l'élève). Les calculs des S4, S5 et S6 sont faits par
+l'application, avec une boucle en 3 temps : l'élève prédit,
+l'application calcule et décompose, l'élève explique l'écart.
+La session survit au rafraîchissement de la page grâce à un jeton
+dans un cookie du navigateur, révoqué à la déconnexion et à la
+réinitialisation du mot de passe.
 La couche de données vit dans donnees.py (magasin mémoire ou Supabase REST).
 """
 import base64
@@ -54,23 +53,16 @@ except Exception:
 
 # Garde-fou de déploiement : si le processus en ligne garde en mémoire une
 # ancienne version du module donnees (rechargement partiel de Streamlit
-# Cloud), on force son rechargement avant d'aller plus loin.
+# Cloud), on force son rechargement avant d'aller plus loin. Les noms
+# vérifiés sont ceux de la refonte simplifiée (27 novembre 2026) :
+# un ancien module en mémoire serait détecté et rechargé.
 if not hasattr(donnees, "PIECE_COLOC") or not hasattr(donnees, "nouveau_jeton_session") \
         or not hasattr(donnees, "calculer_electricite") \
-        or not hasattr(donnees, "appliquer_vie") \
-        or not hasattr(donnees, "enregistrer_reglages") \
-        or not hasattr(donnees, "calculer_score_vie") \
-        or not hasattr(donnees, "comparer_prevu_vecu") \
-        or not hasattr(donnees, "basculer_classement") \
-        or not hasattr(donnees, "appliquer_carte_imprevu") \
-        or not hasattr(donnees, "effets_reglages") \
-        or not hasattr(donnees, "reaction_coloc") \
-        or not hasattr(donnees, "analyser_bilans") \
-        or not hasattr(donnees, "strategies_disponibles") \
-        or not hasattr(donnees, "enregistrer_defaut_decision") \
-        or not hasattr(donnees, "annuler_carte_imprevu") \
-        or not hasattr(donnees, "TAUX_CARTE_CREDIT") \
-        or not hasattr(donnees, "INSTALLATION_REFERENCE"):
+        or not hasattr(donnees, "CATALOGUE_S3") \
+        or not hasattr(donnees, "choix_possibles") \
+        or not hasattr(donnees, "budget_mensuel") \
+        or not hasattr(donnees, "s6_manquants") \
+        or not hasattr(donnees, "s3_manquants"):
     import importlib
     importlib.reload(donnees)
 
@@ -1420,19 +1412,6 @@ def _visage_uri(numero):
 
 
 def aller(page):
-    # Le néon de la porte s'éteint quand l'élève QUITTE
-    # l'accueil, pas pendant qu'il y est : en production, un
-    # rafraîchissement ou la fermeture du récap d'absence
-    # consommait la réaction avant même qu'elle soit lue
-    # (constaté le 31 oct. 2026, dossier de test à l'appui).
-    cle_porte = st.session_state.get("_porte_reaction")
-    if cle_porte and page != "accueil":
-        identifiant = st.session_state.get("identifiant")
-        if identifiant:
-            donnees.marquer_coloc_vu(
-                MAGASIN, identifiant, cle_porte,
-                champ="coloc_vus_porte")
-        st.session_state.pop("_porte_reaction", None)
     st.session_state["page"] = page
     # La page est aussi préparée pour le cookie « appart2_page » : après
     # un rafraîchissement, l'élève revient sur la page où il était, pas
@@ -1602,11 +1581,11 @@ def bandeau_frigo(plaque, legende_cle):
 AIDES_ETAPES = {
     "S1": "Lis ton profil en entier : tes revenus, ton atout, ton handicap et ton coloc.",
     "S2": "Compare 3 annonces de 4 et demi à Trois-Rivières.",
-    "S3": "Meuble tes six pièces sans dépasser le plafond de 3 500 $.",
+    "S3": "Choisis un niveau pour chaque élément, sans dépasser le plafond de 2 500 $ (ta part), puis explique tes 3 concessions.",
     "S4": "Choisis tes forfaits et fais ton calcul d'électricité.",
     "S5": "Planifie ton transport et ta semaine d'épicerie.",
-    "S6": "Écris ton budget prévu. Le calendrier va le tester pour vrai.",
-    "S7": "Raconte ce que la vie en appart t'a appris.",
+    "S6": "Ton budget, assemblé par l'application : identifie ton plus gros poste et ajuste si tu es déficitaire.",
+    "S7": "Raconte ce que ton premier appartement t'a appris.",
 }
 
 # ------------------------------------------------------------- écrans publics
@@ -1726,13 +1705,13 @@ def formulaire_connexion():
 
 # ------------------------------------------------------------- écrans élève
 def barre_navigation(page):
-    onglets = [("accueil", "Accueil"), ("vie", "Ma vie"), ("score", "Mon score"),
-               ("imprevus", "Mes imprévus"), ("sections", "Mes sections S1 à S7"),
+    onglets = [("accueil", "Accueil"),
+               ("sections", "Mes sections S1 à S7"),
                ("guide", "Guide")]
     actif = "sections" if page in ("s1", "s2", "s3", "s4", "s5",
                                    "s6", "s7") else page
     with st.container(key="nav_bar"):
-        cols = st.columns([1.1, 1, 1.2, 1.4, 1.9, 0.9, 1.5])
+        cols = st.columns([1.1, 1.9, 0.9, 1.5])
         for col, (code, nom) in zip(cols, onglets):
             with col:
                 if st.button(nom, key=f"nav_{code}",
@@ -1740,7 +1719,7 @@ def barre_navigation(page):
                              use_container_width=True):
                     if code != actif:
                         aller(code)
-        with cols[6]:
+        with cols[3]:
             if st.button("Me déconnecter", key="nav_deco",
                          use_container_width=True):
                 deconnecter()
@@ -1749,19 +1728,12 @@ def barre_navigation(page):
 def entete_eleve(compte, profil):
     entete_marque("Ton premier appartement, pour vrai. "
                   f"Trois-Rivières, en colocation avec {profil['coloc']['prenom']}.")
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    mois, _ = donnees.position_dans_mois(params)
-    if donnees.calendrier_en_pause(params):
-        texte_mois = "en pause"
-    elif mois >= 1:
-        texte_mois = f"mois {min(mois, donnees.MOIS_MAX)} de {donnees.MOIS_MAX}"
-    else:
-        texte_mois = "pas encore commencé"
     st.markdown(
         "<div class='puces'>"
         f"<div class='puce'>{compte['nom_affiche']} · <b>Cas {compte['cas_numero']} : {profil['prenom']}</b></div>"
         f"<div class='puce'>Groupe {compte['groupe']}</div>"
-        f"<div class='puce'>Mois de vie : <b>{texte_mois}</b></div>"
+        "<div class='puce'>Jalons : <b>fin mars</b> S1-S2 · "
+        "<b>mi-avril</b> S3-S5 · <b>début mai</b> S6-S7</div>"
         "</div>",
         unsafe_allow_html=True)
 
@@ -1784,40 +1756,70 @@ def html_liste_sections(dossier):
     return "".join(morceaux)
 
 
-def html_porte_accueil(compte, dossier, profil,
-                      reaction_porte="auto"):
+def _reste_a_faire(dossier, profil):
+    """La section courante et ce qu'il y reste à faire : le guidage
+    permanent de la refonte (décision du 27 novembre 2026)."""
+    courante = donnees.section_courante(dossier)
+    if not courante:
+        return None, []
+    if courante == "S1":
+        return courante, ["Lis ton profil en entier, puis termine "
+                          "la section."]
+    if courante == "S2":
+        return courante, donnees.s2_manquants(donnees.obtenir_s2(dossier))
+    if courante == "S3":
+        return courante, donnees.s3_manquants(donnees.obtenir_s3(dossier))
+    if courante == "S4":
+        return courante, donnees.s4_manquants(donnees.obtenir_s4(dossier))
+    if courante == "S5":
+        return courante, donnees.s5_manquants(donnees.obtenir_s5(dossier))
+    if courante == "S6":
+        s6 = donnees.obtenir_s6(dossier)
+        budget = donnees.budget_mensuel(dossier, profil)
+        return courante, donnees.s6_manquants(s6, budget)
+    return courante, donnees.s7_manquants(donnees.obtenir_s7(dossier))
+
+
+def html_porte_accueil(compte, dossier, profil):
     """La porte de frigo de l'accueil, remplie avec les vraies données
-    de l'élève : son solde, sa paie, son coloc, ses sections."""
+    de l'élève : son épargne de départ, son coloc, ses sections, ses
+    jalons et ce qu'il lui reste à faire."""
     coloc = profil["coloc"]
-    solde = float(dossier.get("solde", profil["epargne_depart"]))
-    paie = (float(profil["revenu_net_mensuel"])
-            + float(profil["aide_parents_mensuelle"])
-            + float(profil["autre_revenu_mensuel"]))
+    progression = dossier.get("progression", {})
     lettres = "".join(
         f"<span class='pf-lettre pf-l{i}'>{c}</span>"
         for i, c in enumerate("APPART!", start=1))
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    mois_courant, jour_vie = donnees.position_dans_mois(params)
-    bloc_mois, detail_solde = _bloc_ton_mois(
-        compte, dossier, profil, params, mois_courant, jour_vie, paie)
-    reaction = reaction_porte if reaction_porte != "auto" else (
-        donnees.reaction_coloc(dossier, mois_courant)
-        if mois_courant >= 1 else None)
-    if reaction:
-        coloc_html = (
-            "<div class='pf-papier pf-coloc reaction'>"
-            "<div class='pf-aimant pf-ableu'></div>"
-            "<div class='reaction-mention'>TON COLOC A RÉAGI</div>"
-            f"<div class='main'>{html.escape(reaction['texte'])}</div>"
-            f"<div class='sig'>- {coloc['prenom']}, ton coloc</div>"
-            "<div class='cafe'></div></div>")
+    nb_faites = sum(1 for c, _ in donnees.SECTIONS
+                    if progression.get(c) == "fait")
+    jalons = [("Jalon 1 · fin mars", ("S1", "S2")),
+              ("Jalon 2 · mi-avril", ("S3", "S4", "S5")),
+              ("Remise finale · début mai", ("S6", "S7"))]
+    jalons_html = "".join(
+        "<div class='rangee'><span>"
+        + ("✓ " if all(progression.get(c) == "fait" for c in codes)
+           else "")
+        + f"{nom} : {' et '.join(codes)}</span></div>"
+        for nom, codes in jalons)
+    courante, reste = _reste_a_faire(dossier, profil)
+    if courante:
+        reste_html = (
+            f"<div class='titre'>CE QU'IL TE RESTE À FAIRE · {courante}</div>"
+            + "".join(f"<div class='txt'>· {html.escape(r)}</div>"
+                      for r in reste[:3])
+            + (f"<div class='txt'>· et {len(reste) - 3} autre"
+               f"{'s' if len(reste) - 3 > 1 else ''} chose"
+               f"{'s' if len(reste) - 3 > 1 else ''} (détail dans "
+               "la section)</div>" if len(reste) > 3 else ""))
     else:
-        coloc_html = (
-            "<div class='pf-papier pf-coloc'>"
-            "<div class='pf-aimant pf-ableu'></div>"
-            f"<div class='main'>{coloc['description']}</div>"
-            f"<div class='sig'>- {coloc['prenom']}, ton coloc</div>"
-            "<div class='cafe'></div></div>")
+        reste_html = ("<div class='titre'>CE QU'IL TE RESTE À FAIRE</div>"
+                      "<div class='txt'>Tout est terminé. "
+                      "Beau travail!</div>")
+    coloc_html = (
+        "<div class='pf-papier pf-coloc'>"
+        "<div class='pf-aimant pf-ableu'></div>"
+        f"<div class='main'>{coloc['description']}</div>"
+        f"<div class='sig'>- {coloc['prenom']}, ton coloc</div>"
+        "<div class='cafe'></div></div>")
     croquis = (
         "<svg viewBox='0 0 320 168' width='100%' height='auto' aria-label='Croquis de l appartement'>"
         "<g fill='none' stroke='#2A2620' stroke-width='3'>"
@@ -1843,33 +1845,40 @@ def html_porte_accueil(compte, dossier, profil,
         + "<div class='legende'>Le jour des clés!</div></div>"
         f"<div class='pf-clezone'><div class='pf-crochet'></div>{SVG_CLE}"
         + ("<div class='pf-cle-legende'>Ta clé<br>est arrivée!</div>"
-           if dossier.get("progression", {}).get("S2") == "fait"
+           if progression.get("S2") == "fait"
            else "<div class='pf-cle-legende'>Ta clé arrive<br>à la fin de la S2</div>")
         + "</div>"
         "</div>"
         "<div class='pf-principale'><div class='pf-poignee'></div><div class='pf-grille'>"
 
         "<div class='pf-papier pf-solde pf-balA'><div class='pf-aimant pf-arouge'></div>"
-        "<div class='main'>Il te reste</div>"
-        f"<div class='montant'>{fmt_montant(solde)}</div>"
-        f"<div class='depart'>Départ : "
-        f"{fmt_montant(profil['epargne_depart'])}</div>"
-        f"<div class='detail'>{detail_solde}</div></div>"
+        "<div class='main'>Ton épargne de départ</div>"
+        f"<div class='montant'>{fmt_montant(profil['epargne_depart'])}</div>"
+        "<div class='depart'>Ton coussin pour t'installer : "
+        "l'installation de la S3 sort de là.</div>"
+        "<div class='detail'>Ton budget de la S6 montrera ce qu'il "
+        "te reste chaque mois.</div></div>"
 
-        + bloc_mois +
+        "<div class='pf-papier pf-mois'><div class='pf-aimant pf-avert'></div>"
+        "<div class='titre'>TES JALONS</div>"
+        f"{jalons_html}"
+        "<div class='note'>Des repères pour t'organiser, pas des "
+        "sanctions : aucune pénalité si tu dépasses une date.</div></div>"
+
         "<div class='pf-papier pf-croquis'><div class='pf-ruban'></div>"
         "<div class='titre'>L'appart, vu d'en haut</div>"
         f"{croquis}"
-        "<div class='note'>S3, meubler : vise le niveau <b>MOYEN</b> dans chaque "
-        "pièce. La liste complète des articles possibles est dans la section.</div>"
+        "<div class='note'>S3, meubler : un niveau par élément dans "
+        "les menus, sans dépasser le plafond de <b>2 500 $</b> "
+        "(ta part).</div>"
         "<div class='pf-autocollant'><div class='gros'>BAC VERT</div>"
         "<div class='petit'>MARDI</div></div></div>"
 
         "<div class='pf-papier pf-liste'><div class='pf-aimant pf-ajaune'></div>"
         "<div class='titre'>Mon déménagement</div>"
         f"<ul>{html_liste_sections(dossier)}</ul>"
-        "<div class='consigne'>Coche au crayon, comme pour vrai. Ton enseignant "
-        "lance le calendrier quand la classe est prête.</div></div>"
+        "<div class='consigne'>Coche au crayon, comme pour vrai. "
+        "Travaille section par section, dans l'ordre.</div></div>"
 
         + coloc_html
 
@@ -1878,20 +1887,17 @@ def html_porte_accueil(compte, dossier, profil,
         "<div class='txt'>Ta première liste apparaîtra ici, à la S5.</div></div>"
 
         "<div class='pf-papier pf-energuide'><div class='pf-aimant pf-ajaune'></div>"
-        "<div class='bloc-noir'>SCORE<br>DE VIE</div>"
+        "<div class='bloc-noir'>TON<br>AVANCEMENT</div>"
         "<div class='echelle'>"
-        "<div class='rangee'><span>Ton niveau, comparé aux élèves du même cas que toi :</span></div>"
-        "<div class='rangee'><div class='barres-wrap'><div class='fleche'></div><div class='barres'>"
-        "<i class='b1'></i><i class='b2'></i><i class='b3'></i><i class='b4'></i><i class='b5'></i>"
-        "</div></div><span class='niveau'>?</span></div>"
-        "<div class='explication'>Comme l'étiquette ÉnerGuide d'un vrai frigo : "
-        "A est le meilleur niveau, E le plus faible. Ton niveau arrive avec tes "
-        "premiers choix.</div></div></div>"
+        f"<div class='rangee'><span><b>{nb_faites} section"
+        f"{'s' if nb_faites > 1 else ''} terminée"
+        f"{'s' if nb_faites > 1 else ''} sur 7</b></span></div>"
+        "<div class='rangee'><span>La prochaine étape est toujours "
+        "écrite sous ta porte, avec ce qu'il te reste à faire.</span></div>"
+        "</div></div>"
 
-        "<div class='pf-vide'><div class='pf-aimant pf-arouge'></div>"
-        "<div class='titre'>MOTS DE TON PROF ET IMPRÉVUS</div>"
-        "<div class='txt'>Ils apparaîtront ici, épinglés sur ta porte, quand ils "
-        "arriveront dans ta vie d'appart.</div></div>"
+        f"<div class='pf-vide'><div class='pf-aimant pf-arouge'></div>"
+        f"{reste_html}</div>"
 
         "</div>"
         "<div class='pf-mots'><span class='pf-mot pf-m1'>PAYER</span>"
@@ -1901,96 +1907,15 @@ def html_porte_accueil(compte, dossier, profil,
 
 
 def page_accueil(compte, dossier, profil):
-    nouveaux = st.session_state.get("_nouveaux_mouvements")
-    if nouveaux:
-        total = sum(m["montant"] for m in nouveaux)
-        def _ligne_absence(m):
-            pourquoi = m.get("pourquoi") or ""
-            sous = (f"<div class='vie-journal-pourquoi'>Pourquoi : "
-                    f"{pourquoi}</div>" if pourquoi else "")
-            return (f"<div class='ligne'><div>{_court(m['libelle'])} "
-                    f"(mois {m['mois']}){sous}</div>"
-                    f"<div class='valeur'>"
-                    f"{fmt_montant(m['montant'], signe=True)}</div>"
-                    f"</div>")
-        lignes = "".join(_ligne_absence(m) for m in nouveaux)
-        st.markdown(
-            "<section class='carte bloc-accent'><h2>Pendant ton absence</h2>"
-            "<div class='aide'>La vie a continué pendant que tu n'étais "
-            "pas là. Voici ce qui s'est passé, en toute transparence : "
-            "rien n'est caché, tout est dans Ma vie.</div>"
-            + lignes
-            + "<div class='ligne total'><div>En tout</div>"
-            f"<div class='valeur'>{fmt_montant(total, signe=True)}</div></div>"
-            "</section>", unsafe_allow_html=True)
-        if st.button("J'ai vu, merci"):
-            st.session_state.pop("_nouveaux_mouvements", None)
-            st.rerun()
-    params_acc = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    mois_acc, _ = donnees.position_dans_mois(params_acc)
-    reaction_porte = (
-        donnees.reaction_coloc(dossier, mois_acc,
-                               champ="coloc_vus_porte")
-        if mois_acc >= 1 else None)
-    st.markdown(html_porte_accueil(compte, dossier, profil,
-                                    reaction_porte),
+    st.markdown(html_porte_accueil(compte, dossier, profil),
                 unsafe_allow_html=True)
-    if reaction_porte:
-        st.session_state["_porte_reaction"] = reaction_porte["cle"]
     st.markdown(
         "<div class='pf-plinthe'></div><div class='pf-sol'>"
         "<div class='pf-reflet'></div><div class='pf-plancher'></div></div>",
         unsafe_allow_html=True)
 
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    mois_courant, _ = donnees.position_dans_mois(params)
-    vie = donnees.obtenir_vie(dossier)
-    cle_mois = str(min(mois_courant, donnees.MOIS_MAX)) \
-        if mois_courant >= 1 else ""
-    decision = (vie.get("decisions") or {}).get(cle_mois) \
-        if cle_mois else None
-    bilan = (vie.get("bilans") or {}).get(cle_mois) if cle_mois else None
     courante = donnees.section_courante(dossier)
-    if params.get("lance_le") and mois_courant >= 1 and not decision:
-        st.markdown(
-            "<div class='etape-titre'>TON RÔLE DU MOIS</div>"
-            "<div class='etape-aide'>Ta décision du mois t'attend dans "
-            "Ma vie. C'est un vrai choix, avec un effet sur ton solde, "
-            "et il sera définitif.</div>",
-            unsafe_allow_html=True)
-        with st.container(key="etape_bar"):
-            if st.button("Aller décider dans Ma vie →", type="primary",
-                         use_container_width=True):
-                aller("vie")
-    elif params.get("lance_le") and mois_courant >= 1 and not bilan:
-        st.markdown(
-            "<div class='etape-titre'>TON RÔLE DU MOIS</div>"
-            "<div class='etape-aide'>Ta décision est prise. Il te reste "
-            "ton bilan éclair : deux minutes pour regarder ton mois en "
-            "face et laisser une trace pour ta S6 et ta S7.</div>",
-            unsafe_allow_html=True)
-        with st.container(key="etape_bar"):
-            if st.button("Faire mon bilan éclair →", type="primary",
-                         use_container_width=True):
-                aller("vie")
-    elif params.get("lance_le") and mois_courant >= 1 \
-            and min(mois_courant, donnees.MOIS_MAX) < donnees.MOIS_MAX \
-            and decision and bilan \
-            and not (vie.get("reglages") or {}).get(
-                str(min(mois_courant, donnees.MOIS_MAX) + 1)):
-        mois_suivant = min(mois_courant, donnees.MOIS_MAX) + 1
-        st.markdown(
-            "<div class='etape-titre'>PRÉPARE TON PROCHAIN MOIS</div>"
-            "<div class='etape-aide'>Ta décision et ton bilan sont "
-            "faits. Il te reste un geste concret : régler tes heures, "
-            "ton épicerie et ton électricité pour le mois suivant, et "
-            "voir ce que ça donne avant de garder ton plan.</div>",
-            unsafe_allow_html=True)
-        with st.container(key="etape_bar"):
-            if st.button(f"Préparer mon mois {mois_suivant} →",
-                         type="primary", use_container_width=True):
-                aller("vie")
-    elif courante:
+    if courante:
         nom = donnees.nom_section(courante)
         st.markdown(
             "<div class='etape-titre'>MA PROCHAINE ÉTAPE</div>"
@@ -1999,32 +1924,7 @@ def page_accueil(compte, dossier, profil):
         with st.container(key="etape_bar"):
             if st.button(f"{courante} · {nom} →", type="primary",
                          use_container_width=True):
-                aller(courante.lower() if courante in ("S1", "S2", "S3") else "sections")
-    elif params.get("lance_le") and mois_courant >= 1:
-        mois_affiche = min(mois_courant, donnees.MOIS_MAX)
-        fermeture = donnees.date_fermeture_mois(params, mois_affiche)
-        if mois_courant > donnees.MOIS_MAX:
-            aide = ("Tes sections et tes rendez-vous sont faits. Les "
-                    "neuf mois de vie sont passés : ton journal garde "
-                    "toute l'histoire de ton projet.")
-        elif fermeture:
-            aide = ("Tes sections et tes rendez-vous du mois sont "
-                    f"faits. Le mois {mois_affiche} se ferme le "
-                    f"{fermeture.strftime('%d/%m')} ; ensuite, un "
-                    "nouveau mois commence avec une nouvelle décision "
-                    "et un nouveau bilan.")
-        else:
-            aide = ("Tes sections et tes rendez-vous du mois sont "
-                    "faits. Le prochain mois commencera avec une "
-                    "nouvelle décision et un nouveau bilan.")
-        st.markdown(
-            "<div class='etape-titre'>TON MOIS EST BOUCLÉ</div>"
-            f"<div class='etape-aide'>{aide}</div>",
-            unsafe_allow_html=True)
-        with st.container(key="etape_bar"):
-            if st.button("Voir mon journal dans Ma vie →", type="primary",
-                         use_container_width=True):
-                aller("vie")
+                aller(courante.lower())
     else:
         st.success("Tu as terminé toutes tes sections. Beau travail!")
     if st.button("Comment ça marche ? Le guide du jeu",
@@ -2121,12 +2021,59 @@ def page_s1(compte, dossier, profil):
         + f"<div class='son-handicap'>Son handicap : "
         f"{esc(coloc['handicap'])}</div></div>",
         unsafe_allow_html=True)
+    s1 = donnees.obtenir_s1(dossier)
     if deja_fait:
-        st.success("Tu as déjà lu et compris ton profil. La S1 est terminée.")
-    elif st.button("J'ai lu et je comprends mon profil", type="primary"):
-        donnees.marquer_section_faite(MAGASIN, compte["identifiant"], "S1")
-        st.success("S1 terminée. Bienvenue dans ton appart!")
-        aller("accueil")
+        st.success("Tu as déjà lu et compris ton profil. "
+                   "La S1 est terminée.")
+        if (s1.get("entente") or "").strip():
+            st.markdown(
+                "<div class='s1-coloc'><h3>Ton entente de "
+                "colocation</h3>"
+                f"<div class='desc'>{esc(s1['entente'])}</div></div>",
+                unsafe_allow_html=True)
+    else:
+        st.markdown(
+            "<div class='s1-coloc'><h3>Ton entente de colocation</h3>"
+            "<div class='desc'>Après avoir lu ton profil et celui "
+            "de ton coloc, écris votre entente : les heures de "
+            "silence, le partage des tâches, les invités, les "
+            "dépenses communes. Le point clé : une règle précise, "
+            "noir sur blanc, qui règle la particularité de "
+            f"{esc(coloc['prenom'])} ({esc(coloc['handicap'])}). "
+            "Une entente, ce n'est pas un sentiment, c'est une "
+            "règle.</div></div>", unsafe_allow_html=True)
+        entente = st.text_area(
+            "Ton entente de colocation",
+            value=s1.get("entente") or "", key="s1_entente",
+            height=180,
+            placeholder="Exemple : silence de 22 h à 7 h en "
+                        "semaine ; la vaisselle se fait le soir "
+                        "même ; ...")
+        saisie = {"entente": entente}
+        col_enr, col_fin = st.columns(2)
+        with col_enr:
+            if st.button("Enregistrer mon entente",
+                         key="s1_enregistrer",
+                         use_container_width=True):
+                donnees.enregistrer_s1(MAGASIN,
+                                       compte["identifiant"], saisie)
+                st.success("Entente enregistrée.")
+        with col_fin:
+            if st.button("J'ai lu mon profil et terminé ma S1",
+                         type="primary", key="s1_terminer",
+                         use_container_width=True):
+                donnees.enregistrer_s1(MAGASIN,
+                                       compte["identifiant"], saisie)
+                manques = donnees.s1_manquants(saisie)
+                if manques:
+                    for manque in manques:
+                        st.error(manque)
+                else:
+                    donnees.marquer_section_faite(
+                        MAGASIN, compte["identifiant"], "S1")
+                    st.success("S1 terminée. Bienvenue dans "
+                               "ton appart!")
+                    aller("accueil")
 
 
 def _recueillir_s2():
@@ -2265,458 +2212,217 @@ def page_s2(compte, dossier, profil):
                 aller("accueil")
 
 
-# ------------------------------------------------------------------ S3 (data)
-# Listes de référence de la S3 (listes-s3-exhaustives.md) : des idées pour
-# s'inspirer, jamais une liste à copier. L'élève meuble librement.
-IDEES_S3 = {
-    "Ma chambre": [
-        "Base de lit", "Matelas", "Draps, couette et oreiller",
-        "Rangement pour les vêtements (commode ou garde-robe portatif)",
-        "Cintres (un paquet)", "Bureau ou petite table de travail",
-        "Chaise de bureau", "Lampe de bureau", "Protège-matelas",
-        "Rideaux ou stores", "Panier à linge sale", "Corbeille à papier",
-        "Multiprise ou rallonge", "Table de chevet", "Lampe de chevet",
-        "Miroir", "Tapis de chambre",
-    ],
-    "Cuisine": [
-        "Table pour manger", "Chaises (au moins 2)",
-        "Vaisselle de base (assiettes, bols, verres, tasses)",
-        "Ustensiles (fourchettes, couteaux, cuillères)",
-        "Batterie de cuisine (chaudrons, poêle, plaque)",
-        "Ustensiles de cuisson (spatule, louche, planche, couteau, ouvre-boîte)",
-        "Mitaines de four et sous-plats", "Linges à vaisselle et torchons",
-        "Poubelle de cuisine avec couvercle", "Contenants pour les restes",
-        "Éponges et liquide à vaisselle",
-        "Couteaux de cuisine (chef, pain, éplucheur)", "Bols à mélanger",
-        "Passoire", "Tasses et cuillères à mesurer", "Fouet et pinces de cuisine",
-        "Séchoir à vaisselle", "Bac de recyclage",
-        "Pellicule plastique, aluminium et papier parchemin",
-        "Produits nettoyants de cuisine", "Essuie-tout", "Grille-pain",
-        "Bouilloire électrique", "Cafetière", "Étagère de rangement",
-        "Horloge ou minuterie", "Ouvre-bouteille et tire-bouchon",
-        "Râpe et presse-ail",
-    ],
-    "Salon": [
-        "Divan ou fauteuils (2 personnes)", "Table basse ou d'appoint",
-        "Lampe de salon", "Petit meuble ou étagère de rangement",
-        "Corbeille à papier", "Multiprise ou rallonge",
-        "Meuble ou support pour la télévision", "Rideaux ou stores",
-        "Tapis de salon", "Coussins", "Horloge murale", "Couverture ou jeté",
-    ],
-    "Salle de bain": [
-        "Rideau de douche avec anneaux", "Tapis de bain", "Serviettes de bain",
-        "Débarbouillettes", "Serviettes à mains", "Poubelle de salle de bain",
-        "Ventouse (débouchoir)", "Brosse de toilette",
-        "Papier toilette (stock de départ)", "Savon pour les mains",
-        "Petit rangement (étagère ou panier)", "Gobelet et porte-brosses à dents",
-        "Nettoyant pour salle de bain et brosse à récurer",
-        "Porte-serviettes ou crochets", "Miroir", "Pèse-personne",
-        "Séchoir à linge pliable",
-    ],
-    "Entrée et rangement": [
-        "Porte-manteaux ou crochets", "Rangement pour chaussures et bottes",
-        "Tapis d'entrée", "Balai et porte-poussière", "Vadrouille et seau",
-        "Sacs à poubelle (stock de départ)", "Aspirateur",
-        "Étagère ou boîtes de rangement", "Nettoyants de base",
-        "Ampoules de rechange et piles", "Lampe de poche",
-        "Boîte à outils de base", "Trousse de premiers soins",
-        "Petit rangement pour clés et courrier", "Pelle à neige", "Sel déglaçant",
-    ],
-}
-IDEES_ELECTRO = ["Réfrigérateur", "Cuisinière (four et plaques)", "Laveuse",
-                 "Sécheuse", "Micro-ondes", "Lave-vaisselle"]
+# ------------------------------------------------------------------ S3
+# Refonte simplifiée (27 novembre 2026) : le catalogue à menus
+# déroulants. Un niveau par élément, prix affichés, jauge du
+# plafond de 2 500 $ (part de l'élève) toujours visible, et les
+# 3 concessions expliquées à la fin.
+
+def _s3_pieces():
+    """Les pièces facturables, dans l'ordre canonique."""
+    return [p for p in donnees.PIECES if p in donnees.CATALOGUE_S3]
 
 
-def html_plan_s3(brouillon, profil):
-    """Le plan de l'appartement, en grille dessinée à l'encre : chaque
-    pièce y montre son état réel (niveau et achats prouvés), à taille
-    lisible. L'ancien plan en dessin vectoriel ne sortait pas bien :
-    noms démesurés, pièces vides, meubles illisibles (retour de Mathieu,
-    28 oct. 2026)."""
-    zones = {"Ma chambre": ("chambre", "ma chambre"),
-             donnees.PIECE_COLOC: ("coloc", None),
-             "Salle de bain": ("bain", "bain"),
-             "Cuisine": ("cuisine", "cuisine"),
-             "Entrée et rangement": ("entree", "entrée"),
-             "Salon": ("salon", "salon")}
-    cellules = []
-    for piece in ("Ma chambre", donnees.PIECE_COLOC, "Salle de bain",
-                  "Cuisine", "Entrée et rangement", "Salon"):
-        zone, libelle = zones[piece]
-        if piece == donnees.PIECE_COLOC:
-            cellules.append(
-                f"<div class='s3-cellule coloc' style='grid-area:{zone}'>"
-                f"<div class='nom'>{html.escape(profil['coloc']['prenom'])}</div>"
-                "<div class='etat'>il apporte ses meubles</div></div>")
-            continue
-        articles = brouillon["pieces"][piece]
-        nombre = donnees.nombre_prouves(articles)
-        niveau = donnees.niveau_s3(nombre, donnees.SEUILS_S3[piece])
-        classe = (niveau or "aucun").lower()
-        etat = niveau if niveau else "à meubler"
-        cellules.append(
-            f"<div class='s3-cellule {classe}' style='grid-area:{zone}'>"
-            f"<div class='nom'>{libelle}</div>"
-            f"<div class='etat'>{etat}</div>"
-            f"<div class='compte'>{nombre} achat(s) prouvé(s)</div></div>")
-    return ("<div class='s3-plan'><div class='pf-ruban'></div>"
-            "<div class='titre'>Ton appart, vu d'en haut</div>"
-            "<div class='s3-grille'>" + "".join(cellules) + "</div>"
-            "<div class='note'>Chaque pièce se remplit à mesure que tes "
-            "achats <b>prouvés</b> s'ajoutent : <b>MINIMAL</b> elle "
-            "fonctionne, <b>MOYEN</b> elle est complète, <b>MAXIMAL</b> le "
-            "confort est là. Un achat sans lien de preuve ne meuble "
-            "rien.</div></div>")
+def _recueillir_s3(stocke):
+    """Reconstruit la S3 depuis les widgets, avec repli sur le
+    dossier pour ce qui n'a pas encore de widget à l'écran."""
+    choix = {}
+    for i, piece in enumerate(_s3_pieces()):
+        choix[piece] = {}
+        elements = donnees.CATALOGUE_S3[piece]["elements"]
+        for j, (nom, _prix, _opt) in enumerate(elements):
+            choix[piece][nom] = st.session_state.get(
+                f"s3_p{i}_e{j}", (stocke.get("choix") or {})
+                .get(piece, {}).get(nom))
+    electro = {}
+    for i, (nom, _prix, _opt) in enumerate(donnees.CATALOGUE_ELECTRO):
+        electro[nom] = st.session_state.get(
+            f"s3_el{i}", (stocke.get("electro") or {}).get(nom))
+    concessions = []
+    for i in range(3):
+        concessions.append({
+            "quoi": st.session_state.get(
+                f"s3_con{i}_quoi",
+                (stocke.get("concessions") or
+                 [{"quoi": "", "explication": ""}] * 3)[i]["quoi"]),
+            "explication": st.session_state.get(
+                f"s3_con{i}_exp",
+                (stocke.get("concessions") or
+                 [{"quoi": "", "explication": ""}] * 3)[i]["explication"]),
+        })
+    return {"choix": choix, "electro": electro,
+            "note_coloc": st.session_state.get(
+                "s3_note_coloc", stocke.get("note_coloc") or ""),
+            "concessions": concessions}
 
 
-def _s3_gen():
-    return st.session_state.get("s3_gen", 0)
-
-
-def _init_brouillon_s3(compte, dossier):
-    """Brouillon de travail de la S3, gardé dans la session : initialisé
-    depuis le dossier à la première ouverture pour ce compte, puis
-    synchronisé avec les widgets déjà affichés à chaque passage."""
-    import copy
-    proprietaire = st.session_state.get("s3_proprietaire")
-    if proprietaire != compte["identifiant"] or "s3_brouillon" not in st.session_state:
-        st.session_state["s3_brouillon"] = copy.deepcopy(donnees.obtenir_s3(dossier))
-        st.session_state["s3_proprietaire"] = compte["identifiant"]
-        st.session_state["s3_gen"] = _s3_gen() + 1
-        return st.session_state["s3_brouillon"]
-    brouillon = st.session_state["s3_brouillon"]
-    _synchroniser_s3(brouillon)
-    return brouillon
-
-
-def _synchroniser_s3(brouillon):
-    """Recopie dans le brouillon les valeurs des widgets affichés au
-    passage précédent (les clés portent la génération courante)."""
-    gen = _s3_gen()
-    etat = st.session_state
-    for i, piece in enumerate(donnees.PIECES):
-        if piece == donnees.PIECE_COLOC:
-            continue
-        for j, article in enumerate(brouillon["pieces"][piece]):
-            for champ in ("nom", "prix", "etat", "type", "lien"):
-                cle = f"s3_p{i}_{champ}_{j}_g{gen}"
-                if cle in etat:
-                    article[champ] = etat[cle]
-            if piece == "Ma chambre":
-                article["type"] = "personnel"
-    for j, article in enumerate(brouillon["electro"]):
-        for champ in ("nom", "prix", "etat", "lien"):
-            cle = f"s3_e_{champ}_{j}_g{gen}"
-            if cle in etat:
-                article[champ] = etat[cle]
-    if "s3_note_coloc" in etat:
-        brouillon["note_coloc"] = etat["s3_note_coloc"]
-
-
-def _enregistrer_s3_maintenant(compte, brouillon):
-    """Écrit le brouillon S3 dans le dossier, tout de suite, et
-    garde l'heure pour le dire à l'élève."""
-    donnees.enregistrer_s3(MAGASIN, compte["identifiant"], brouillon)
-    st.session_state["s3_dernier_enregistrement"] = (
-        datetime.datetime.now().strftime("%H h %M"))
-
-
-def _sauvegarde_auto_s3(compte, dossier, brouillon):
-    """Enregistrement automatique de la S3 (exigence de Mathieu,
-    31 oct. 2026, après la perte de ses propres meubles) : la S3
-    est le travail le plus long des élèves, son brouillon ne
-    doit jamais vivre seulement dans la session. Dès qu'il
-    diffère du dossier stocké, il est écrit dans le dossier :
-    fermer la page, rafraîchir, changer d'appareil ou un
-    redémarrage de l'app ne peut plus rien effacer."""
-    import json as _json
-    actuel = donnees.obtenir_s3(dossier)
-    if _json.dumps(brouillon, sort_keys=True, default=str) != \
-            _json.dumps(actuel, sort_keys=True, default=str):
-        _enregistrer_s3_maintenant(compte, brouillon)
-
-
-def _tampon_html(niveau):
-    if niveau is None:
-        return ""
-    return f"<div class='s3-tampon {niveau.lower()}'>{niveau}</div>"
-
-
-def _puces_preuve(articles):
-    """La rangée d'étiquettes de preuve sous une boîte : un achat prouvé
-    en vert, un achat commencé sans preuve en rouge. La règle du lien
-    doit se voir, pas seulement se lire."""
-    concernes = [a for a in articles
-                 if donnees.article_prouve(a) or donnees.article_entame(a)]
-    if not concernes:
-        return
-    puces = []
-    for a in concernes:
-        prouve = donnees.article_prouve(a)
-        nom = html.escape((a.get("nom") or "sans nom").strip()[:26])
-        puces.append(
-            f"<span class='s3-preuve {'ok' if prouve else 'ko'}'>"
-            f"{'✓' if prouve else '✗'} {nom}</span>")
-    st.markdown(
-        "<div class='s3-preuves'><span class='titre'>ÉTIQUETTES DE PREUVE :</span>"
-        + "".join(puces) + "</div>",
-        unsafe_allow_html=True)
+def _jauge_s3_html(total):
+    plafond = donnees.PLAFOND_INSTALLATION
+    pct = min(total / plafond * 100, 100) if plafond else 0
+    classe = "depasse" if total > plafond else (
+        "pleine" if total >= plafond * 0.9 else "")
+    return (
+        f"<div class='s3-jauge'><div class='remplissage {classe}' "
+        f"style='width:{pct:.0f}%'></div></div>"
+        f"<div class='s3-jauge-txt'>{fmt_montant(total)} sur "
+        f"{fmt_montant(plafond)} de plafond (ta part)"
+        + (f" · <b>dépassé de {fmt_montant(total - plafond)} : "
+           "redescends quelque part</b>" if total > plafond else "")
+        + "</div>")
 
 
 def page_s3(compte, dossier, profil):
-    if st.button("Retour à l'accueil"):
+    if st.button("Retour à l'accueil", key="s3_retour"):
         aller("accueil")
-    brouillon = _init_brouillon_s3(compte, dossier)
-    gen = _s3_gen()
-    _sauvegarde_auto_s3(compte, dossier, brouillon)
-    deja_fait = dossier.get("progression", {}).get("S3") == "fait"
+    identifiant = compte["identifiant"]
+    s3 = donnees.obtenir_s3(dossier)
+    if dossier.get("progression", {}).get("S3") == "fait":
+        st.success("Ton installation est déjà terminée. Tu peux "
+                   "quand même ajuster tes choix et réenregistrer.")
 
     st.markdown(
-        "<div class='s3-bandeau'>"
-        "<div class='fraf'>FRAGILE</div>"
-        "<div class='chantier'>JOUR D'EMMÉNAGEMENT · LE CAMION EST DANS LA COUR</div>"
-        "<div class='titre'>S3 · MEUBLER <span>L'APPART</span></div>"
-        "<div class='aide'>Le camion est arrivé : à toi de tout installer, "
-        "sans dépasser le plafond de 3 500 $ (ta part seulement). "
-        "Tu meubles chaque boîte à ta façon : à toi de juger ce qu'il faut "
-        "pour qu'une pièce fonctionne, soit complète, puis confortable. "
-        "<b>Pour chaque article, colle le lien de l'annonce ou du produit : "
-        "c'est ta preuve d'achat.</b> Un lien absent, ou un lien qui ne "
-        "fonctionne pas, et l'achat n'a jamais existé : il ne compte ni "
-        "dans la pièce, ni dans le total. Ton enseignant vérifiera les "
-        "liens un par un. La chambre de ton coloc ne te coûte rien : "
-        "il apporte ses meubles.</div></div>",
+        "<div class='s3-bandeau'><h2>S3 · TON INSTALLATION</h2>"
+        "<div>Pour chaque élément, choisis un niveau dans le menu : "
+        "Économique (usagé), Standard (neuf d'entrée de gamme) ou "
+        "Confort (neuf supérieur). Les éléments marqués « au choix » "
+        "peuvent aussi être laissés de côté. Dans les pièces "
+        "communes, le prix affiché est le prix total : ta part "
+        "(50 %) se calcule toute seule. Ta chambre, c'est 100 % "
+        "pour toi. Le plafond est de <b>2 500 $ pour ta part</b> : "
+        "la jauge te suit partout, et si tu dépasses, tu dois "
+        "redescendre quelque part avant de terminer.</div></div>",
         unsafe_allow_html=True)
-    _dernier_enr = st.session_state.get("s3_dernier_enregistrement")
-    st.caption(
-        "Tout ce que tu écris sur cette page s'enregistre "
-        "automatiquement dans ton dossier"
-        + (f" (dernier enregistrement à {_dernier_enr})."
-           if _dernier_enr else ".")
-        + " Tu peux fermer la page et revenir plus tard : rien "
-          "ne se perd.")
-    if deja_fait:
-        st.success("Tu as déjà meublé ton appartement. Tu peux quand même "
-                   "modifier tes bons et réenregistrer.")
 
-    st.markdown(html_plan_s3(brouillon, profil), unsafe_allow_html=True)
+    saisie = _recueillir_s3(s3)
+    totaux = donnees.totaux_s3(saisie)
+    st.markdown(_jauge_s3_html(totaux["total"]), unsafe_allow_html=True)
 
-    for i, piece in enumerate(donnees.PIECES):
+    for i, piece in enumerate(_s3_pieces()):
+        infos = donnees.CATALOGUE_S3[piece]
+        partage = infos["partage"]
         with st.container(key=f"s3_piece_{i}"):
-            if piece == donnees.PIECE_COLOC:
-                st.markdown(
-                    "<div class='s3-piece-nom'>La chambre de mon coloc</div>"
-                    "<div class='s3-compte'>0 $ POUR TOI · IL APPORTE SES MEUBLES</div>",
-                    unsafe_allow_html=True)
-                st.write("Ton coloc meuble sa chambre lui-même. Écris une ligne "
-                         "pour dire ce qu'il apporte, et c'est réglé.")
-                st.text_input(
-                    "Sa chambre, en une ligne", value=brouillon["note_coloc"],
-                    key="s3_note_coloc",
-                    placeholder="Ex. Il apporte son lit, son bureau et sa commode.")
-                st.markdown(
-                    "<div class='s3-sous'><span>Total de la pièce</span>"
-                    "<span class='part'>Ta part : 0,00 $</span></div>",
-                    unsafe_allow_html=True)
-                continue
-
-            articles = brouillon["pieces"][piece]
-            nombre = donnees.nombre_prouves(articles)
-            sans_preuve = sum(1 for a in articles if donnees.article_entame(a))
-            niveau = donnees.niveau_s3(nombre, donnees.SEUILS_S3[piece])
-            col_nom, col_tampon = st.columns([3, 1])
-            with col_nom:
-                compte_html = f"{nombre} ACHAT(S) PROUVÉ(S)"
-                if sans_preuve:
-                    compte_html += (f" · <span class='sans'>{sans_preuve} "
-                                    "SANS PREUVE</span>")
-                st.markdown(
-                    f"<div class='s3-piece-nom'>{piece}</div>"
-                    f"<div class='s3-compte'>{compte_html}</div>",
-                    unsafe_allow_html=True)
-            with col_tampon:
-                st.markdown(_tampon_html(niveau), unsafe_allow_html=True)
-
-            entetes = st.columns([3.2, 1.1, 1.1, 1.1, 0.7])
-            for col, texte in zip(entetes, ["Article", "Prix ($)", "État", "Type", ""]):
-                with col:
-                    st.caption(texte)
-            for j, article in enumerate(articles):
-                c_nom, c_prix, c_etat, c_type, c_ret = st.columns([3.2, 1.1, 1.1, 1.1, 0.7])
-                with c_nom:
-                    st.text_input("Article", value=article.get("nom") or "",
-                                  key=f"s3_p{i}_nom_{j}_g{gen}",
-                                  label_visibility="collapsed",
-                                  placeholder="Nom de l'article")
-                with c_prix:
-                    st.number_input("Prix ($)", value=article.get("prix"),
-                                    min_value=0.0, step=1.0, format="%.2f",
-                                    key=f"s3_p{i}_prix_{j}_g{gen}",
-                                    label_visibility="collapsed")
-                with c_etat:
-                    st.selectbox("État", ["neuf", "usagé"],
-                                 index=0 if article.get("etat") == "neuf" else 1,
-                                 key=f"s3_p{i}_etat_{j}_g{gen}",
-                                 label_visibility="collapsed")
-                with c_type:
-                    if piece == "Ma chambre":
-                        st.markdown("<div style='padding-top:8px;font-size:13.5px;"
-                                    "color:#4A453C'>Personnel</div>",
-                                    unsafe_allow_html=True)
-                    else:
-                        st.selectbox("Type", ["partagé", "personnel"],
-                                     index=0 if article.get("type") == "partagé" else 1,
-                                     key=f"s3_p{i}_type_{j}_g{gen}",
-                                     label_visibility="collapsed")
-                with c_ret:
-                    if st.button("Retirer", key=f"s3_p{i}_ret_{j}",
-                                 use_container_width=True):
-                        _synchroniser_s3(brouillon)
-                        brouillon["pieces"][piece].pop(j)
-                        _enregistrer_s3_maintenant(compte, brouillon)
-                        st.session_state["s3_gen"] = gen + 1
-                        st.rerun()
-                st.text_input(
-                    "Lien de preuve", value=article.get("lien") or "",
-                    key=f"s3_p{i}_lien_{j}_g{gen}",
-                    label_visibility="collapsed",
-                    placeholder="Colle le lien de l'annonce ou du produit "
-                                "(c'est ta preuve d'achat)")
-            if st.button("Ajouter un article", key=f"s3_p{i}_ajout"):
-                _synchroniser_s3(brouillon)
-                brouillon["pieces"][piece].append(donnees.article_par_defaut(piece))
-                _enregistrer_s3_maintenant(compte, brouillon)
-                st.session_state["s3_gen"] = gen + 1
-                st.rerun()
-            total_piece, part_piece = donnees.totaux_piece(brouillon, piece)
             st.markdown(
-                "<div class='s3-sous'><span>Total de la pièce : "
-                f"{fmt_montant(total_piece)}</span>"
-                f"<span class='part'>Ta part : {fmt_montant(part_piece)}</span></div>",
-                unsafe_allow_html=True)
-            _puces_preuve(articles)
-            with st.expander(f"Idées d'articles pour {piece.lower()}"):
-                st.write(" · ".join(IDEES_S3[piece]))
+                f"<div class='s3-piece-nom'>{piece.upper()}</div>"
+                f"<div class='s3-sous'>"
+                + ("Pièce commune : prix total affiché, ta part = "
+                   "la moitié." if partage else
+                   "Ta pièce à toi : 100 % à ta charge.")
+                + "</div>", unsafe_allow_html=True)
+            for j, (nom, prix, optionnel) in enumerate(infos["elements"]):
+                possibles = donnees.choix_possibles(prix, optionnel)
+                options = list(possibles)
+                stocke = (s3.get("choix") or {}).get(piece, {}).get(nom)
+                st.selectbox(
+                    nom + (" (au choix)" if optionnel else ""),
+                    options,
+                    index=options.index(stocke) if stocke in options
+                    else None,
+                    placeholder="Choisis un niveau",
+                    format_func=lambda n, d=possibles:
+                        f"{n} · {fmt_montant(d[n])}",
+                    key=f"s3_p{i}_e{j}")
+            total_piece, part_piece = donnees.totaux_piece(
+                _recueillir_s3(s3), piece)
+            if total_piece:
+                st.markdown(
+                    f"<div class='s3-compte'>{piece} : total "
+                    f"{fmt_montant(total_piece)} · <b>ta part : "
+                    f"{fmt_montant(part_piece)}</b></div>",
+                    unsafe_allow_html=True)
 
-    with st.container(key="s3_electro_bloc"):
-        electro = brouillon["electro"]
-        nombre_e = donnees.nombre_prouves(electro)
-        sans_preuve_e = sum(1 for a in electro if donnees.article_entame(a))
-        niveau_e = donnees.niveau_s3(nombre_e, donnees.SEUILS_ELECTRO)
-        col_nom, col_tampon = st.columns([3, 1])
-        with col_nom:
-            compte_e = f"{nombre_e} ACHAT(S) PROUVÉ(S) · COÛT PARTAGÉ, TA PART 50 %"
-            if sans_preuve_e:
-                compte_e += (f" · <span class='sans'>{sans_preuve_e} "
-                             "SANS PREUVE</span>")
-            st.markdown(
-                "<div class='s3-facture-nom'>Électroménagers · la facture</div>"
-                f"<div class='s3-compte' style='color:#5A5344'>{compte_e}</div>",
-                unsafe_allow_html=True)
-        with col_tampon:
-            st.markdown(_tampon_html(niveau_e), unsafe_allow_html=True)
-        entetes = st.columns([3.0, 1.2, 1.1, 1.8, 0.9])
-        for col, texte in zip(entetes, ["Article", "Prix ($)", "État", "Lien de preuve", ""]):
-            with col:
-                st.caption(texte)
-        for j, article in enumerate(electro):
-            c_nom, c_prix, c_etat, c_cap, c_ret = st.columns([3.0, 1.2, 1.1, 1.8, 0.9])
-            with c_nom:
-                st.text_input("Article", value=article.get("nom") or "",
-                              key=f"s3_e_nom_{j}_g{gen}",
-                              label_visibility="collapsed",
-                              placeholder="Nom de l'électroménager")
-            with c_prix:
-                st.number_input("Prix ($)", value=article.get("prix"),
-                                min_value=0.0, step=1.0, format="%.2f",
-                                key=f"s3_e_prix_{j}_g{gen}",
-                                label_visibility="collapsed")
-            with c_etat:
-                st.selectbox("État", ["neuf", "usagé"],
-                             index=0 if article.get("etat") == "neuf" else 1,
-                             key=f"s3_e_etat_{j}_g{gen}",
-                             label_visibility="collapsed")
-            with c_cap:
-                st.text_input("Lien de preuve", value=article.get("lien") or "",
-                              key=f"s3_e_lien_{j}_g{gen}",
-                              label_visibility="collapsed",
-                              placeholder="Lien de l'annonce ou du produit")
-            with c_ret:
-                if st.button("Retirer", key=f"s3_e_ret_{j}",
-                             use_container_width=True):
-                    _synchroniser_s3(brouillon)
-                    brouillon["electro"].pop(j)
-                    _enregistrer_s3_maintenant(compte, brouillon)
-                    st.session_state["s3_gen"] = gen + 1
-                    st.rerun()
-        if st.button("Ajouter un électroménager", key="s3_e_ajout"):
-            _synchroniser_s3(brouillon)
-            brouillon["electro"].append(donnees.electro_par_defaut())
-            _enregistrer_s3_maintenant(compte, brouillon)
-            st.session_state["s3_gen"] = gen + 1
-            st.rerun()
-        total_e, part_e = donnees.totaux_electro(brouillon)
+    with st.container(key="s3_electro"):
         st.markdown(
-            "<div class='s3-sous'><span>Total des électroménagers : "
-            f"{fmt_montant(total_e)}</span>"
-            f"<span class='part'>Ta part : {fmt_montant(part_e)}</span></div>",
+            "<div class='s3-piece-nom'>ÉLECTROMÉNAGERS</div>"
+            "<div class='s3-sous'>Partagés : ta part = la moitié. "
+            "Regarde ton annonce de la S2 : si l'appareil est inclus "
+            "dans le logement (ou s'il y a une buanderie dans "
+            "l'immeuble), choisis la ligne à 0 $.</div>",
             unsafe_allow_html=True)
-        _puces_preuve(electro)
-        with st.expander("Idées d'électroménagers"):
-            st.write(" · ".join(IDEES_ELECTRO))
+        for i, (nom, prix, _opt) in enumerate(donnees.CATALOGUE_ELECTRO):
+            options = list(prix)
+            stocke = (s3.get("electro") or {}).get(nom)
+            st.selectbox(
+                nom, options,
+                index=options.index(stocke) if stocke in options
+                else None,
+                placeholder="Choisis une option",
+                format_func=lambda n, d=prix:
+                    f"{n} · {fmt_montant(d[n])}",
+                key=f"s3_el{i}")
+        total_e, part_e = donnees.totaux_electro(_recueillir_s3(s3))
+        if total_e:
+            st.markdown(
+                f"<div class='s3-compte'>Électroménagers : total "
+                f"{fmt_montant(total_e)} · <b>ta part : "
+                f"{fmt_montant(part_e)}</b></div>",
+                unsafe_allow_html=True)
 
-    total = donnees.total_installation(brouillon)
-    pct = min(total / donnees.PLAFOND_INSTALLATION * 100, 100)
-    classe_jauge = "depasse" if total > donnees.PLAFOND_INSTALLATION else (
-        "presque" if pct >= 85 else "")
-    lignes_recu = []
-    for piece in donnees.PIECES:
-        if piece == donnees.PIECE_COLOC:
-            continue
-        lignes_recu.append(rang(f"{piece} · ta part",
-                                fmt_montant(donnees.totaux_piece(brouillon, piece)[1])))
-    lignes_recu.append(rang("Électroménagers · ta part", fmt_montant(part_e)))
-    lignes_recu.append(
-        "<div class='ligne total'><div>TOTAL DE TON INSTALLATION</div>"
-        f"<div class='valeur'>{fmt_montant(total)}</div></div>")
-    sans_preuve_total = donnees.nombre_sans_preuve(brouillon)
     st.markdown(
-        "<div class='s3-recu'>"
-        "<div class='magasin'>MEUBLES & CIE · TROIS-RIVIÈRES</div>"
-        "<div class='titre'>REÇU D'INSTALLATION</div>"
-        + "".join(lignes_recu)
-        + (f"<div class='s3-sanspreuve'>{sans_preuve_total} article(s) "
-           "sans preuve : ils ne comptent pas dans ce reçu.</div>"
-           if sans_preuve_total else "")
-        + f"<div class='s3-jauge'><div class='remplissage {classe_jauge}' "
-        + f"style='width:{pct:.1f}%'></div></div>"
-        + f"<div class='s3-jauge-txt'>{fmt_montant(total)} sur 3 500,00 $ de plafond"
-        + (f" · <b>dépassé de {fmt_montant(total - donnees.PLAFOND_INSTALLATION)}</b>"
-           if total > donnees.PLAFOND_INSTALLATION else "")
-        + "</div>"
-        + "<div class='s3-codebarre'></div>"
-        + f"<div class='merci'>CAS {int(profil['numero']):02d} · S3 · "
-        "MERCI, BON EMMÉNAGEMENT</div></div>",
+        "<div class='s3-sous'><b>La chambre de ton coloc</b> : il "
+        "apporte ses propres meubles, ça ne te coûte rien. Tu peux "
+        "écrire une note si tu veux la décrire en une ligne.</div>",
         unsafe_allow_html=True)
+    st.text_input("Note sur la chambre du coloc (optionnel)",
+                  value=s3.get("note_coloc") or "", key="s3_note_coloc",
+                  placeholder="Ex. Le coloc apporte ses meubles.")
+
+    saisie = _recueillir_s3(s3)
+    totaux = donnees.totaux_s3(saisie)
+    st.markdown(
+        "<div class='s3-recu'><div class='titre'>TON REÇU "
+        "D'INSTALLATION (TA PART)</div>"
+        + "".join(
+            f"<div class='ligne'><span>{piece}</span><span>"
+            f"{fmt_montant(totaux['pieces'][piece])}</span></div>"
+            for piece in _s3_pieces())
+        + f"<div class='ligne'><span>Électroménagers</span><span>"
+          f"{fmt_montant(totaux['electro_part'])}</span></div>"
+        + f"<div class='ligne total'><span>TOTAL</span><span>"
+          f"{fmt_montant(totaux['total'])}</span></div></div>",
+        unsafe_allow_html=True)
+    st.markdown(_jauge_s3_html(totaux["total"]), unsafe_allow_html=True)
+
+    st.markdown(
+        "<div class='s3-sous'><b>Tes 3 concessions.</b> Pour "
+        "respecter ton budget, tu as sûrement baissé le niveau d'un "
+        "élément ou laissé tomber un optionnel. Nomme 3 de ces "
+        "choix et explique chacun en tes mots : c'est ton jugement "
+        "qui compte ici, pas juste le total.</div>",
+        unsafe_allow_html=True)
+    for i in range(3):
+        stocke_c = (s3.get("concessions") or
+                    [{"quoi": "", "explication": ""}] * 3)[i]
+        st.text_input(
+            f"Concession {i + 1} : l'élément baissé ou laissé tomber",
+            value=stocke_c.get("quoi") or "", key=f"s3_con{i}_quoi",
+            placeholder="Ex. Le divan : Confort → Économique")
+        st.text_area(
+            f"Concession {i + 1} : pourquoi ce choix ?",
+            value=stocke_c.get("explication") or "",
+            key=f"s3_con{i}_exp",
+            placeholder="Ex. Un divan usagé propre fait la même job, "
+                        "et ça me laisse du budget pour un vrai lit.")
 
     col_enr, col_fin = st.columns(2)
     with col_enr:
-        if st.button("Enregistrer", use_container_width=True):
-            _synchroniser_s3(brouillon)
-            donnees.enregistrer_s3(MAGASIN, compte["identifiant"], brouillon)
-            st.success("Tes boîtes sont enregistrées.")
+        if st.button("Enregistrer", use_container_width=True,
+                     key="s3_enregistrer"):
+            donnees.enregistrer_s3(MAGASIN, identifiant,
+                                   _recueillir_s3(s3))
+            st.success("Ton installation est enregistrée.")
     with col_fin:
         if st.button("J'ai terminé mon installation", type="primary",
-                     use_container_width=True):
-            _synchroniser_s3(brouillon)
-            donnees.enregistrer_s3(MAGASIN, compte["identifiant"], brouillon)
-            manques = donnees.s3_manquants(brouillon)
+                     use_container_width=True, key="s3_terminer"):
+            saisie = _recueillir_s3(s3)
+            donnees.enregistrer_s3(MAGASIN, identifiant, saisie)
+            manques = donnees.s3_manquants(saisie)
             if manques:
                 for manque in manques:
                     st.error(manque)
             else:
-                donnees.marquer_section_faite(MAGASIN, compte["identifiant"], "S3")
-                st.success("S3 terminée. Ton appart est meublé, bon emménagement!")
+                donnees.marquer_section_faite(MAGASIN, identifiant, "S3")
+                st.success("S3 terminée. Ton installation tient dans "
+                           "ton plafond, concessions comprises.")
                 aller("accueil")
 
 
@@ -2736,7 +2442,10 @@ def _recueillir_s4():
         "electricite": {
             "taille": st.session_state.get("s4_taille", ""),
             "kwh_manuel": st.session_state.get("s4_kwh_manuel"),
+            "estimation": st.session_state.get("s4_elec_estimation"),
         },
+        "explication_elec": st.session_state.get("s4_explication_elec",
+                                                 ""),
         "internet": {
             "fournisseur": st.session_state.get("s4_internet_fournisseur", ""),
             "prix": st.session_state.get("s4_internet_prix"),
@@ -2766,8 +2475,11 @@ def page_s4(compte, dossier, profil):
         "<div class='titre'>S4 · TES FACTURES, <span>SUR LE PIC</span></div>"
         "<div class='aide'>À côté du frigo, il y a le pic à factures : "
         "chaque facture s'y accroche, comme un bon de commande en cuisine. "
-        "Choisis la taille de ton appartement : ton électricité se calcule "
-        "toute seule, au tarif D d'Hydro-Québec, ligne par ligne. Magasine "
+        "D'abord, estime ta part d'électricité par mois, sans "
+        "calculer. Choisis ensuite la taille de ton appartement : "
+        "ton électricité se calcule toute seule, au tarif D "
+        "d'Hydro-Québec, ligne par ligne, et tu expliques l'écart "
+        "avec ton estimation. Magasine "
         "ensuite tes forfaits (repères : internet 55 $ à 85 $, cellulaire "
         "35 $ à 60 $, assurance 20 $ à 35 $) et garde une capture de chaque "
         "forfait comme preuve. L'électricité et internet se partagent avec "
@@ -2795,6 +2507,13 @@ def page_s4(compte, dossier, profil):
             + ("<div class='s4-tampon'>VÉRIFIÉE</div>"
                if calcul["kwh"] > 0 else ""),
             unsafe_allow_html=True)
+        st.number_input(
+            "Avant le calcul : ta part d'électricité par mois "
+            "coûtera environ combien ? ($)",
+            value=elec.get("estimation"), min_value=0.0, step=1.0,
+            format="%.2f", key="s4_elec_estimation",
+            help="Écris ton estimation d'abord, sans calculer. Tu "
+                 "la compareras au vrai calcul juste en dessous.")
         options_taille = ["", "petit", "moyen", "grand", "manuel"]
         st.selectbox("Taille de l'appartement", options_taille,
                      index=options_taille.index(taille_stockee)
@@ -2833,6 +2552,27 @@ def page_s4(compte, dossier, profil):
                      "<div class='part'><div>TA PART (50 %)</div>"
                      f"<div>{fmt_montant(calcul['part'])}</div></div></div>")
             st.markdown(html, unsafe_allow_html=True)
+            estimation_vive = st.session_state.get(
+                "s4_elec_estimation", elec.get("estimation"))
+            if estimation_vive is not None:
+                st.markdown(
+                    "<div class='s4-part'>TON ESTIMATION : <b>"
+                    + fmt_montant(estimation_vive)
+                    + "</b> · LE CALCUL : <b>"
+                    + fmt_montant(calcul["part"])
+                    + "</b> · ÉCART : <b>"
+                    + fmt_montant(calcul["part"]
+                                  - float(estimation_vive), signe=True)
+                    + "</b></div>", unsafe_allow_html=True)
+            st.text_area(
+                "Explique l'écart entre ton estimation et le calcul "
+                "(ou réponds : et si ton appartement était deux fois "
+                "plus grand, qu'est-ce qui changerait ?)",
+                value=s4.get("explication_elec", ""),
+                key="s4_explication_elec",
+                placeholder="Ex. Je pensais que l'électricité coûtait "
+                            "moins cher, mais le chauffage l'hiver "
+                            "fait monter la facture.")
         else:
             st.markdown("<div class='s4-part'>Choisis ta taille : ton calcul "
                         "apparaîtra ici, ligne par ligne, comme sur une "
@@ -2953,9 +2693,9 @@ def page_s4(compte, dossier, profil):
         + fmt_montant(totaux["assurance"]) + "</div></div>"
         "<div class='total'><div>CE QUI SORT DE TON COMPTE</div><div>"
         + fmt_montant(totaux["total_mensuel_part"]) + "</div></div>"
-        "<div class='note'>Chaque mois de vie, ces factures tomberont dans "
-        "ton journal, aux jours 10 et 15. Mieux vaut les choisir que les "
-        "subir.<br>MERCI · PARTIR EN APPART!</div></div>",
+        "<div class='note'>Chaque mois, ces factures sortent de ton "
+        "compte. Mieux vaut les choisir que les subir."
+        "<br>MERCI · PARTIR EN APPART!</div></div>",
         unsafe_allow_html=True)
 
     col_enr, col_fin = st.columns(2)
@@ -3109,6 +2849,32 @@ def page_s5(compte, dossier, profil):
         "fromage), inscris-le dans chaque repas où tu l'utilises.</div>"
         "<div class='s5-burst'>7 JOURS<br>28 REPAS</div></div>",
         unsafe_allow_html=True)
+
+    # --- La boucle en 3 temps, volet prédiction. ---
+    estimations = s5.get("estimations") or {}
+    with st.container(key="s5_estimations"):
+        st.markdown(
+            "<div class='passe-titre'>AVANT DE PLANIFIER : TES "
+            "ESTIMATIONS</div>"
+            "<div class='pf-note'>Écris tes estimations d'abord, "
+            "sans calculer. À la fin de la section, tu les compareras "
+            "aux vrais totaux et tu expliqueras l'écart.</div>",
+            unsafe_allow_html=True)
+        col_est1, col_est2 = st.columns(2)
+        with col_est1:
+            st.number_input(
+                "Une semaine d'épicerie pour 2 personnes coûtera "
+                "environ combien ? ($)",
+                value=estimations.get("epicerie_semaine"),
+                min_value=0.0, step=5.0, format="%.2f",
+                key="s5_est_epicerie")
+        with col_est2:
+            st.number_input(
+                "Te déplacer pendant un mois te coûtera environ "
+                "combien ? ($)",
+                value=estimations.get("transport_mois"),
+                min_value=0.0, step=5.0, format="%.2f",
+                key="s5_est_transport")
 
     # --- La passe de transport. ---
     modes = list(donnees.MODES_TRANSPORT)
@@ -3289,12 +3055,52 @@ def page_s5(compte, dossier, profil):
             f"(semaine utilisée x 4,33)</span><span>{fmt_montant(totaux['mois_part'])}</span></div>"
             "</div>" + alerte,
             unsafe_allow_html=True)
+        explications = s5.get("explications") or {}
+        st.text_area(
+            "Épicerie : explique l'écart entre ton estimation et le "
+            "total de ta semaine type (ou réponds : et si ton coloc "
+            "mangeait deux fois plus de viande, qu'est-ce qui "
+            "changerait ?)",
+            value=explications.get("epicerie") or "",
+            key="s5_exp_epicerie",
+            placeholder="Ex. J'avais sous-estimé les collations et "
+                        "les produits ménagers qui se glissent dans "
+                        "le panier.")
+        st.text_area(
+            "Transport : explique l'écart entre ton estimation et "
+            "le coût de la passe choisie (ou réponds : et si le "
+            "cégep était à 40 minutes de route, quel mode "
+            "choisirais-tu ?)",
+            value=explications.get("transport") or "",
+            key="s5_exp_transport",
+            placeholder="Ex. Je pensais marcher partout, mais "
+                        "l'hiver à Trois-Rivières, la passe "
+                        "d'autobus vaut son prix.")
 
     def _enregistrer():
         _snapshot_s5()
-        s5_neuf = {"transport": _lire_transport(),
-                   "menus": _menus_nettoyes(
-                       st.session_state["_s5_brouillon"])}
+        s5_neuf = {
+            "transport": _lire_transport(),
+            "estimations": {
+                "epicerie_semaine": st.session_state.get(
+                    "s5_est_epicerie",
+                    (s5.get("estimations") or {}).get(
+                        "epicerie_semaine")),
+                "transport_mois": st.session_state.get(
+                    "s5_est_transport",
+                    (s5.get("estimations") or {}).get(
+                        "transport_mois")),
+            },
+            "explications": {
+                "epicerie": st.session_state.get(
+                    "s5_exp_epicerie",
+                    (s5.get("explications") or {}).get("epicerie", "")),
+                "transport": st.session_state.get(
+                    "s5_exp_transport",
+                    (s5.get("explications") or {}).get("transport", "")),
+            },
+            "menus": _menus_nettoyes(
+                st.session_state["_s5_brouillon"])}
         donnees.enregistrer_s5(MAGASIN, identifiant, s5_neuf)
         return s5_neuf
 
@@ -3323,17 +3129,12 @@ def page_s5(compte, dossier, profil):
 
 
 def page_sections(compte, dossier, profil):
-    """Mes sections, refaite le 31 oct. 2026 (demande de
-    Mathieu) : la liste de déménagement épinglée sur la porte.
-    Chaque section est un billet de la liste, avec sa couleur,
-    son univers, ses points et son échéance ; l'état se lit
-    d'un coup d'oeil (tampon TERMINÉE, chip Commencée avec ce
-    qui reste, chip En retard avec la valeur restante)."""
-    from datetime import date as _date_sec
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
+    """Mes sections : la liste de déménagement épinglée sur la
+    porte. Chaque section est un billet de la liste, avec ses
+    points, son jalon (une information, jamais une pénalité) et,
+    si elle est commencée, ce qu'il reste à faire."""
     progression = dossier.get("progression", {})
-    completions = donnees.obtenir_vie(dossier).get(
-        "completions") or {}
+    completions = dossier.get("completions") or {}
     courante = donnees.section_courante(dossier)
     points = {"S1": 10, "S2": 15, "S3": 25, "S4": 15, "S5": 15,
               "S6": 10, "S7": 10}
@@ -3344,14 +3145,19 @@ def page_sections(compte, dossier, profil):
                "S5": "Le panier et la passe",
                "S6": "Le cahier de comptes",
                "S7": "Le mot de la fin"}
-    echeances = {4: "fin du mois 4 · fin mars",
-                 6: "fin du mois 6 · mi-avril",
-                 9: "fin du mois 9 · début mai"}
+    jalons = {"S1": "Jalon 1 · fin mars", "S2": "Jalon 1 · fin mars",
+              "S3": "Jalon 2 · mi-avril", "S4": "Jalon 2 · mi-avril",
+              "S5": "Jalon 2 · mi-avril",
+              "S6": "Remise finale · début mai",
+              "S7": "Remise finale · début mai"}
     manquants = {
         "S2": donnees.s2_manquants(donnees.obtenir_s2(dossier)),
         "S3": donnees.s3_manquants(donnees.obtenir_s3(dossier)),
         "S4": donnees.s4_manquants(donnees.obtenir_s4(dossier)),
         "S5": donnees.s5_manquants(donnees.obtenir_s5(dossier)),
+        "S6": donnees.s6_manquants(
+            donnees.obtenir_s6(dossier),
+            donnees.budget_mensuel(dossier, profil)),
     }
     s6 = donnees.obtenir_s6(dossier)
     s7 = donnees.obtenir_s7(dossier)
@@ -3364,8 +3170,8 @@ def page_sections(compte, dossier, profil):
                    or any((a or {}).get("adresse")
                           or (a or {}).get("loyer")
                           for a in _s2.get("annonces") or [])),
-        "S3": bool(any(_s3.get("pieces", {}).get(p)
-                       for p in _s3.get("pieces", {}))
+        "S3": bool(any(_s3.get("choix", {}).get(p)
+                       for p in _s3.get("choix", {}))
                    or _s3.get("electro")),
         "S4": any(((_s4.get(bloc) or {}).get(champ))
                   for bloc, champ in
@@ -3375,11 +3181,12 @@ def page_sections(compte, dossier, profil):
                    ("assurance", "compagnie"))),
         "S5": bool((_s5.get("transport") or {}).get("mode")
                    or any((j or {}).get(r)
-                          for j in _s5.get("jours") or []
+                          for j in _s5.get("menus") or []
                           for r in ("dejeuner", "diner", "souper",
-                                    "collation"))),
+                                    "collations"))),
         "S6": any((s6.get(c) or "") for c in
-                  ("categorie", "pourquoi", "changement")),
+                  ("plus_gros_poste", "explication_ecart",
+                   "ajustement")),
         "S7": any((s7.get(c) or "") for c in
                   ("appris", "decision_couteuse", "conseil")),
     }
@@ -3393,7 +3200,7 @@ def page_sections(compte, dossier, profil):
         phrase = (f"La prochaine : {courante}, {nom_courante}. "
                   "C'est elle qui t'attend.")
     else:
-        phrase = "Tout est fait. Il ne reste que la vie qui roule."
+        phrase = "Tout est fait. Beau travail!"
     porte = st.container(key="porte_sections")
     porte.markdown(
         "<div class='porte-aimants'>"
@@ -3419,38 +3226,22 @@ def page_sections(compte, dossier, profil):
         etat = progression.get(code, "a_faire")
         fait = etat == "fait"
         comp = completions.get(code) or {}
-        facteur = (donnees.facteur_section(
-            code, comp.get("date") or _date_sec.today().isoformat(),
-            params) if params.get("lance_le") else 1.0)
         chips = [f"<span class='sec-chip points'>vaut "
                  f"{points[code]} points</span>",
-                 f"<span class='sec-chip'>à finir : "
-                 f"{echeances[donnees.ECHEANCES_VIE[code]]}</span>"]
+                 f"<span class='sec-chip'>repère : "
+                 f"{jalons[code]}</span>"]
         reste_html = ""
         tampon = ""
         if fait:
             texte_tampon = "TERMINÉE"
             if comp.get("date"):
                 texte_tampon += f" · {comp['date']}"
-            if facteur < 1.0:
-                tampon = (f"<div class='sec-tampon retard'>"
-                          f"{texte_tampon}</div>")
-                chips.append(
-                    f"<span class='sec-chip retard'>en retard : "
-                    f"vaut {round(points[code] * facteur)} points "
-                    f"sur {points[code]}</span>")
-            else:
-                tampon = (f"<div class='sec-tampon'>"
-                          f"{texte_tampon}</div>")
+            tampon = (f"<div class='sec-tampon'>"
+                      f"{texte_tampon}</div>")
         else:
             if code == courante:
                 tampon = ("<div class='sec-prochaine'>"
                           "LA PROCHAINE</div>")
-            if params.get("lance_le") and facteur < 1.0:
-                chips.append(
-                    f"<span class='sec-chip retard'>en retard : "
-                    f"finie ce mois-ci, elle vaut "
-                    f"{int(facteur * 100)} % de ses points</span>")
             if commencee.get(code) and manquants.get(code):
                 chips.append(
                     "<span class='sec-chip commencee'>Commencée"
@@ -3487,161 +3278,82 @@ def page_attente(titre, texte, phase):
 
 
 # ---------------------------------------------------------------- page guide
-JOURS_REELS_VIE = ["Dimanche", "Lundi", "Mardi", "Mercredi",
-                   "Jeudi", "Vendredi", "Samedi"]
-
-EVENEMENTS_JOURS_VIE = {
-    1: "Paie + loyer",
-    5: "Épicerie",
-    10: "Électricité + internet",
-    12: "Épicerie",
-    15: "Cellulaire, assurance, transport",
-    19: "Épicerie",
-    26: "Épicerie",
-    30: "Fin du mois : ton bilan",
-}
-
-
-def jour_reel_limite():
-    """Le jour réel où le jour limite de la décision tombe."""
-    for r in range(7):
-        if (r + 1) * 30 // 7 >= donnees.JOUR_LIMITE_DECISION:
-            return JOURS_REELS_VIE[r]
-    return JOURS_REELS_VIE[-1]
-
-
-def html_calendrier_vie(jour_actuel=0):
-    """Le calendrier qui explique la correspondance : un mois
-    de vie de 30 jours étalé sur une semaine réelle. Chaque
-    colonne est un vrai jour de la semaine ; on y voit quels
-    jours de vie il fait vivre, et ce qui tombe chaque jour."""
-    colonnes = []
-    for r in range(7):
-        debut = r * 30 // 7 + 1
-        fin = (r + 1) * 30 // 7
-        cellules = []
-        for j in range(debut, fin + 1):
-            classes = "calvie-j"
-            if j == donnees.JOUR_LIMITE_DECISION:
-                classes += " limite"
-            if j == jour_actuel:
-                classes += " ici"
-            evenement = EVENEMENTS_JOURS_VIE.get(j, "")
-            if j == donnees.JOUR_LIMITE_DECISION:
-                evenement = "JOUR LIMITE : ta décision"
-            badge = ("<div class='calvie-ici'>TU ES ICI</div>"
-                     if j == jour_actuel else "")
-            cellules.append(
-                f"<div class='{classes}'><div class='calvie-num'>"
-                f"{j}</div>"
-                + (f"<div class='calvie-ev'>{evenement}</div>"
-                   if evenement else "")
-                + badge + "</div>")
-        classe_col = ("calvie-col aujourdhui"
-                      if debut <= jour_actuel <= fin
-                      else "calvie-col")
-        colonnes.append(
-            f"<div class='{classe_col}'><div class='calvie-entete'>"
-            f"{JOURS_REELS_VIE[r]}</div>"
-            f"<div class='calvie-plage'>jours {debut} à {fin}</div>"
-            + "".join(cellules) + "</div>")
-    return ("<div class='calvie'>" + "".join(colonnes) + "</div>"
-            "<div class='calvie-legende'>En rouge : le jour "
-            "limite de ta décision du mois. Si tu n'as pas "
-            "tranché quand il passe, la vie décide à ta place."
-            "</div>")
-
-
 def page_guide(compte, dossier, profil):
     """Le mode d'emploi du jeu, en langage simple : la marche à
-    suivre complète, pour que tout le côté « vie qui avance » du
-    projet soit compris de tous, pas seulement les sections."""
+    suivre complète, pour que le projet soit compris de tous,
+    pas seulement les sections."""
     etapes = [
         ("Ton but",
-         "Tu vis ton premier appartement, en colocation à "
-         "Trois-Rivières, pendant <b>9 mois de vie</b> (de mars à "
-         "début mai). Ton personnage, c'est le cas que tu as pigé "
-         "en classe : sa paie, son épargne de départ, son coloc. "
-         "Ton travail : prendre les bonnes décisions, garder un "
-         "solde en santé et terminer tes 7 sections."),
-        ("Le temps avance tout seul",
-         "<b>Une semaine réelle = un mois de vie de 30 jours.</b> "
-         "L'argent suit les jours vécus : la paie et le loyer "
-         "tombent au jour 1, l'épicerie chaque semaine, les "
-         "factures au jour 10, le reste au jour 15. Le numéro du "
-         "jour en cours est écrit sur le papier TON MOIS de ta "
-         "porte. Tu n'as pas de bouton à peser pour faire avancer "
-         "le temps : il avance, que tu sois là ou pas. C'est pour "
-         "ça qu'il faut passer régulièrement, comme dans une "
-         "vraie vie d'appartement."),
-        ("Tes 3 rendez-vous, chaque semaine",
-         "Dans <b>Ma vie</b> : <b>1.</b> tranche ta décision du mois "
-         "(un choix réel, avec un effet en argent, définitif) ; "
-         "<b>2.</b> fais ton bilan éclair (deux minutes, une "
-         "question, une phrase : écris ta vraie réponse, un "
-         "bilan bâclé ou manqué enlève 10 % à ta S6 et à ta "
-         "S7) ; <b>3.</b> règle ton prochain "
-         "mois (tes heures de travail, ton épicerie, ton "
-         "électricité) et vois ce que ton plan donne avant de le "
-         "garder. Trois petits gestes, chaque semaine."),
-        ("L'argent bouge tout seul, et tout est expliqué",
-         "Ta paie entre le 1er, le loyer sort, puis l'épicerie, "
-         "l'électricité, le cellulaire et le reste, chacun à sa "
-         "date. <b>Chaque montant qui bouge a son pourquoi</b>, "
-         "écrit dans ton journal (Ma vie) : tu vois toujours "
-         "pourquoi ton solde monte ou descend, jamais juste un "
-         "chiffre sans raison."),
-        ("Tes 7 sections, dans l'ordre",
-         "<b>S1</b> ton profil. <b>S2</b> ton logement (3 annonces "
-         "à comparer). <b>S3</b> ton installation (chaque article "
-         "avec le lien de l'annonce : sans lien, l'achat ne compte "
-         "pas). <b>S4</b> tes services (électricité calculée comme "
-         "Hydro, internet, cellulaire, assurance). <b>S5</b> ton "
-         "transport et tes menus d'une semaine. <b>S6</b> ton "
-         "cahier de comptes, à la fin : ton budget prévu contre ce "
-         "qui s'est vraiment passé. <b>S7</b> ta réflexion, le mot "
-         "de la fin. Échéances : S1 et S2 pour fin mars, S3 à S5 "
-         "pour mi-avril, S6 et S7 pour début mai."),
-        ("Si tu attends trop, la vie décide à ta place",
-         "Une section pas terminée ? Le mois tombe quand même, au "
-         "<b>montant de référence</b> : un montant moyen du projet, "
-         "comme si quelqu'un choisissait pour toi, et ce n'est "
-         "rarement le moins cher. Une décision pas tranchée ? "
-         "L'option par défaut s'applique, souvent la plus chère. "
-         "Une section terminée en retard vaut moins de points : "
-         "moins 25 % par mois de retard, mais jamais en bas de "
-         "60 %. Rien n'est bloqué, tu peux toujours finir, c'est "
-         "juste que ça vaut moins."),
-        ("Les imprévus, ça fait partie de la vie",
-         "En classe, tu piges des cartes d'imprévu et tu inscris "
-         "leur numéro dans <b>Mes imprévus</b>. Ton enseignant "
-         "peut aussi en lancer, à toi ou à tout le groupe : tu le "
-         "sauras par un message à ta connexion, avec le montant "
-         "et son pourquoi. Un bon imprévu existe aussi : parfois, "
-         "c'est de l'argent qui entre."),
-        ("Ton score de vie, ce n'est pas ta note",
-         "Dans <b>Mon score</b>, l'étiquette sur la porte dit où "
-         "tu en es sur 100 : ton budget tenu, ta réserve, ton "
-         "appartement, tes imprévus absorbés. Chaque partie est "
-         "expliquée en argent. Le score est toujours comparé à "
-         "<b>ton</b> profil, jamais à l'argent des autres, et il "
-         "ne compte pas dans ta note : c'est ton tableau de bord "
-         "et le classement de ton groupe, pour le jeu."),
+         "Tu prépares ton premier appartement, en colocation à "
+         "Trois-Rivières. Ton personnage, c'est le cas que tu as "
+         "pigé en classe : sa paie, son épargne de départ, son "
+         "coloc. Ton travail : monter un dossier complet et "
+         "réaliste, section par section, de mars à début mai."),
+        ("Travaille dans l'ordre, à ton rythme",
+         "Le projet se fait surtout à la maison. Fais les "
+         "sections <b>dans l'ordre, de S1 à S7</b> : chacune "
+         "nourrit la suivante. Sur ta porte et dans Mes sections, "
+         "tu vois en tout temps <b>ce qu'il te reste à faire</b>. "
+         "Les jalons sont des repères pour t'organiser : S1 et "
+         "S2 pour fin mars, S3 à S5 pour mi-avril, S6 et S7 pour "
+         "début mai. <b>Aucune pénalité</b> si tu dépasses une "
+         "date : un jalon, c'est une information, pas une "
+         "sanction."),
+        ("S1 et S2 : ton profil et ton logement",
+         "<b>S1</b> : lis ton profil en entier, réponds à "
+         "l'entente de colocation avec ton coloc. <b>S2</b> : "
+         "compare <b>3 annonces réelles</b> de 4 et demi à "
+         "Trois-Rivières (loyer, inclusions, distance), choisis-en "
+         "une et justifie ton choix, capture à l'appui."),
+        ("S3 : ton installation, par menus",
+         "Pour chaque élément de chaque pièce, tu choisis un "
+         "niveau dans un menu : <b>Économique</b> (usagé), "
+         "<b>Standard</b> (neuf d'entrée de gamme) ou "
+         "<b>Confort</b> (neuf supérieur). Les prix sont affichés. "
+         "Dans les pièces communes, ta part est la moitié ; ta "
+         "chambre, c'est 100 % pour toi. Le plafond est de "
+         "<b>2 500 $ pour ta part</b> : si tu dépasses, tu dois "
+         "redescendre quelque part. À la fin, tu nommes tes "
+         "<b>3 concessions</b> et tu les expliques : c'est ton "
+         "jugement qui est noté."),
+        ("S4, S5, S6 : prédire, calculer, expliquer",
+         "Pour les calculs, c'est toujours la même boucle en "
+         "3 temps. <b>1.</b> Tu <b>prédis</b> : avant de voir le "
+         "chiffre, tu estimes (ta part d'électricité, ta semaine "
+         "d'épicerie, ton solde de fin de mois). <b>2.</b> "
+         "L'application <b>calcule et décompose</b> en langage "
+         "simple : les deux tranches du tarif d'Hydro-Québec, "
+         "les taxes, la part de ton coloc, chaque poste de ton "
+         "budget. <b>3.</b> Tu <b>expliques l'écart</b> entre ton "
+         "estimation et le résultat, en une ou deux phrases. "
+         "C'est cette réflexion-là qui montre que tu comprends "
+         "tes chiffres."),
+        ("S6 : ton budget, assemblé pour toi",
+         "L'application assemble ton budget avec TES chiffres "
+         "des sections précédentes : le mois type, le premier "
+         "mois (le loyer complet et l'installation tombent "
+         "ensemble) et l'année. Tu identifies ton <b>plus gros "
+         "poste de dépense</b>. Si ton budget est "
+         "<b>déficitaire</b>, tu choisis un ajustement concret "
+         "et tu le justifies : un budget dans le rouge sans "
+         "explication ne passe pas."),
+        ("S7 : ta réflexion",
+         "Le mot de la fin : ce que l'argent t'a appris, ta "
+         "décision la plus coûteuse et ton conseil à ton moi de "
+         "mars. Écris vrai, en tes mots."),
         ("Ce que ton enseignant voit",
          "Ton enseignant voit ton dossier au complet : tes "
-         "sections, ton journal, tes décisions, tes retards. Il "
-         "peut mettre le temps sur pause, te geler si tu dois "
-         "t'absenter, lancer un imprévu et corriger un montant "
-         "avec un motif, qui paraît dans ton journal. Rien ne se "
-         "fait dans ton dos."),
+         "sections, tes chiffres et tes textes. Il peut "
+         "réinitialiser ton mot de passe si tu l'oublies. Rien "
+         "ne se fait dans ton dos."),
     ]
     morceaux = [
         "<div class='guide-fiche'>"
         "<div class='mention'>PARTIR EN APPART! · MODE D'EMPLOI</div>"
         "<h2>Comment ça marche</h2>"
-        "<div class='intro'>Tout le jeu, expliqué simplement, dans "
-        "l'ordre. Garde cette page ouverte la première semaine : "
-        "après, les gestes deviennent une habitude.</div>"]
+        "<div class='intro'>Tout le projet, expliqué simplement, "
+        "dans l'ordre. Garde cette page ouverte la première "
+        "semaine : après, les gestes deviennent une habitude.</div>"]
     for i, (titre, texte) in enumerate(etapes, start=1):
         morceaux.append(
             f"<div class='guide-etape'><div class='guide-num'>{i}"
@@ -3649,13 +3361,13 @@ def page_guide(compte, dossier, profil):
     morceaux.append(
         "<div class='intro' style='margin-top:14px'><b>Perdu ?</b> "
         "Reviens à l'accueil : le gros bouton jaune te mène toujours "
-        "à ta prochaine étape.</div></div>")
+        "à ta prochaine étape, et ta porte te dit ce qu'il te "
+        "reste à faire.</div></div>")
     st.markdown("".join(morceaux), unsafe_allow_html=True)
     if st.button("Retour à l'accueil", key="guide_retour"):
         aller("accueil")
 
 
-# ---------------------------------------------------------------- page score
 def _affiche_points(valeur):
     valeur = float(valeur)
     if valeur == int(valeur):
@@ -3663,269 +3375,187 @@ def _affiche_points(valeur):
     return f"{valeur:.1f}".replace(".", ",")
 
 
-def page_score(compte, dossier, profil):
-    score = donnees.calculer_score_vie(dossier, profil)
-    total = score["total"]
-    pct = max(0.0, min(100.0, total))
-    st.markdown(
-        "<div class='score-etiquette'>"
-        "<div class='bande'><span>ARCTIQUE · ÉTIQUETTE OFFICIELLE</span>"
-        "<span>SCORE DE VIE</span></div>"
-        "<div class='corps'><div class='titre'>Ton score de vie</div>"
-        f"<div class='nombre'>{_affiche_points(total)}"
-        "<small> / 100</small></div></div>"
-        "<div class='score-echelle'>"
-        f"<div class='curseur' style='left:calc({pct:.0f}% - 2px)'></div>"
-        "</div>"
-        "<div class='score-bornes'><span>0 · dans le rouge</span>"
-        "<span>100 · en plein contrôle</span></div>"
-        f"<div class='score-note'>Calculé par rapport à TON profil : "
-        f"ta paie de {fmt_montant(donnees._paie_profil(profil))} par "
-        "mois, tes dépenses, ton appartement. Personne n'est comparé "
-        "à l'argent d'un autre. Le score ne compte pas dans ta note : "
-        "c'est ton tableau de bord.</div>"
-        + (f"<div class='score-note'>Score provisoire : "
-           f"{score['mois_fermes']} mois fermé"
-           f"{'s' if score['mois_fermes'] > 1 else ''} sur 9.</div>"
-           if score["mois_fermes"] < 9 else "")
-        + "</div>",
-        unsafe_allow_html=True)
-
-    for cle, titre in (("budget", "Budget tenu"),
-                       ("reserve", "Réserve"),
-                       ("appartement", "Appartement"),
-                       ("imprevus", "Imprévus absorbés")):
-        compo = score[cle]
-        largeur = (100.0 * compo["points"] / compo["max"]
-                   if compo["max"] else 0)
-        st.markdown(
-            "<div class='score-carte'><div class='tete'>"
-            f"<h3>{titre}</h3>"
-            f"<div class='points'>{_affiche_points(compo['points'])}"
-            f"<small> / {compo['max']}</small></div></div>"
-            f"<div class='score-jauge'><i style='width:{largeur:.0f}%'>"
-            "</i></div>"
-            f"<p>{compo['explication']}</p></div>",
-            unsafe_allow_html=True)
-
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    st.markdown("<div class='classement-titre'>Le classement de ton "
-                "groupe</div>", unsafe_allow_html=True)
-    if not params.get("classement_visible", True):
-        st.markdown(
-            "<div class='vie-attente'>Ton enseignant a masqué le "
-            "classement pour le moment. Ton score, lui, reste "
-            "visible ci-dessus.</div>", unsafe_allow_html=True)
-        return
-    classement = donnees.classement_groupe(MAGASIN, compte["groupe"],
-                                           PROFILS)
-    for ligne in classement:
-        moi = ligne["identifiant"] == compte["identifiant"]
-        st.markdown(
-            f"<div class='classement-ligne{' moi' if moi else ''}'>"
-            f"<span class='rang'>{ligne['rang']}</span>"
-            f"<span class='nom'>{ligne['nom']}</span>"
-            f"<span class='ctx'>cas {ligne['cas']} · paie du profil : "
-            f"{fmt_montant(ligne['revenu_profil'])} par mois</span>"
-            f"<span class='pts'>"
-            f"{_affiche_points(ligne['score']['total'])}</span></div>",
-            unsafe_allow_html=True)
-    podiums = donnees.podiums_categories(classement)
-    if podiums:
-        texte = " · ".join(
-            f"{nom} : {p['nom']} ({_affiche_points(p['points'])}"
-            f"/{p['max']})" for nom, p in podiums.items())
-        st.markdown(
-            f"<div class='note-crayon'>Les champions par catégorie "
-            f": {texte}</div>", unsafe_allow_html=True)
-
-
 # ------------------------------------------------------------------ page S6
 def page_s6(compte, dossier, profil):
     identifiant = compte["identifiant"]
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    comp = donnees.comparer_prevu_vecu(dossier, profil, params)
+    budget = donnees.budget_mensuel(dossier, profil)
     s6 = donnees.obtenir_s6(dossier)
 
     st.markdown(
-        "<div class='s6-cahier'><h2>S6 · Mon cahier de comptes</h2>"
-        "<div>Ton budget prévu, ligne par ligne, contre ce qui s'est "
-        "vraiment passé dans ta vie d'appartement. Chaque écart a "
-        "une raison : lis-la, c'est elle qui explique ton argent."
-        "</div></div>", unsafe_allow_html=True)
+        "<div class='s6-cahier'><h2>S6 · Mon budget</h2>"
+        "<div>L'application assemble ton budget avec TES chiffres "
+        "des sections S2 à S5. D'abord, estime ton solde de fin de "
+        "mois. Ensuite, regarde le budget ligne par ligne, "
+        "identifie ton plus gros poste et explique l'écart avec "
+        "ton estimation.</div></div>", unsafe_allow_html=True)
 
-    if comp["mois"] == 0:
-        st.markdown(
-            "<div class='vie-attente'>Aucun mois de vie n'est encore "
-            "fermé : ton cahier se remplira à la première fermeture. "
-            "Reviens après ton premier mois.</div>",
-            unsafe_allow_html=True)
-        return
+    estimation = st.number_input(
+        "1. Avant de regarder le budget : à la fin d'un mois type, "
+        "il te restera combien ? ($, négatif si tu penses finir "
+        "dans le rouge)",
+        value=s6.get("estimation_solde"), step=10.0, format="%.2f",
+        key="s6_estimation")
 
     lignes_html = ["<div class='s6-cahier'><div class='s6-ligne "
-                   "entete'><span>Catégorie</span>"
-                   "<span class='chiffre'>Prévu</span>"
-                   "<span class='chiffre'>Vécu</span>"
-                   "<span class='chiffre'>Écart</span></div>"]
-    for ligne in comp["lignes"]:
-        ecart = ligne["ecart"]
-        if ecart == 0:
-            classe = ""
-        elif (ligne["prevu"] < 0 and ecart < 0) or \
-                (ligne["prevu"] > 0 and ecart < 0) or \
-                (ligne["prevu"] == 0 and ecart < 0):
-            classe = "ecart-negatif"
-        else:
-            classe = "ecart-positif"
-        lignes_html.append(
-            "<div class='s6-ligne'>"
-            f"<span>{ligne['nom']}</span>"
-            f"<span class='chiffre'>"
-            f"{fmt_montant(ligne['prevu'], signe=True)}</span>"
-            f"<span class='chiffre'>"
-            f"{fmt_montant(ligne['vecu'], signe=True)}</span>"
-            f"<span class='chiffre {classe}'>"
-            f"{fmt_montant(ecart, signe=True)}</span></div>"
-            f"<div class='s6-pourquoi'>Pourquoi : "
-            f"{ligne['pourquoi']}</div>")
+                   "entete'><span>Poste</span>"
+                   "<span class='chiffre'>Par mois (ta part)</span>"
+                   "</div>"]
     lignes_html.append(
-        "<div class='s6-ligne'><span><b>Total des "
-        f"{comp['mois']} mois</b></span>"
+        "<div class='s6-ligne'><span><b>Tes revenus</b></span>"
         f"<span class='chiffre'><b>"
-        f"{fmt_montant(comp['total_prevu'], signe=True)}"
-        "</b></span>"
+        f"{fmt_montant(budget['revenus'], signe=True)}</b></span>"
+        "</div>")
+    for nom, montant in budget["postes"]:
+        lignes_html.append(
+            f"<div class='s6-ligne'><span>{nom}</span>"
+            f"<span class='chiffre'>"
+            f"{fmt_montant(-montant, signe=True)}</span></div>")
+    solde = budget["solde_mensuel"]
+    lignes_html.append(
+        "<div class='s6-ligne'><span><b>Total de tes dépenses</b>"
+        "</span>"
         f"<span class='chiffre'><b>"
-        f"{fmt_montant(comp['total_vecu'], signe=True)}"
-        "</b></span>"
+        f"{fmt_montant(-budget['total_depenses'], signe=True)}"
+        "</b></span></div>"
+        "<div class='s6-ligne'><span><b>TON SOLDE DU MOIS</b></span>"
         f"<span class='chiffre'><b>"
-        f"{fmt_montant(comp['ecart_total'], signe=True)}</b></span>"
-        "</div></div>")
+        f"{fmt_montant(solde, signe=True)}</b></span></div>"
+        "</div>")
     st.markdown("".join(lignes_html), unsafe_allow_html=True)
 
-    plus_gros = max(comp["lignes"], key=lambda l: abs(l["ecart"]))
     st.markdown(
-        f"<div class='note-crayon'>Ton plus gros écart : "
-        f"{plus_gros['nom']}, {fmt_montant(plus_gros['ecart'], signe=True)}"
-        " entre le prévu et le vécu.</div>", unsafe_allow_html=True)
+        "<div class='s6-cahier'>"
+        f"<div class='s6-ligne'><span>Le premier mois, tes sorties : "
+        f"le loyer complet ({fmt_montant(budget['loyer_total'])}) "
+        f"+ ton installation ({fmt_montant(budget['installation'])}) "
+        f"+ tes autres postes du mois = <b>"
+        f"{fmt_montant(budget['premier_mois_sorties'])}</b>. "
+        f"Ton épargne de départ est de "
+        f"{fmt_montant(budget['epargne_depart'])}.</span></div>"
+        f"<div class='s6-ligne'><span>Sur une année, ce solde "
+        f"mensuel donne : <b>"
+        f"{fmt_montant(budget['solde_annuel'], signe=True)}</b> "
+        f"(solde du mois x 12).</span></div></div>",
+        unsafe_allow_html=True)
 
-    noms = [l["nom"] for l in comp["lignes"]]
-    index_defaut = (noms.index(plus_gros["nom"])
-                    if plus_gros["nom"] in noms else 0)
-    if s6.get("categorie_ecart") in noms:
-        index_defaut = noms.index(s6["categorie_ecart"])
-    categorie = st.selectbox(
-        "La catégorie de ton plus gros écart, selon toi",
-        noms, index=index_defaut, key="s6_categorie")
-    pourquoi = st.text_area(
-        "Pourquoi cet écart, d'après toi ?",
-        value=s6.get("pourquoi_ecart", ""), key="s6_pourquoi",
-        placeholder="Ex. : J'avais prévu mon épicerie trop serrée, "
-                    "et le mois où ma S5 n'était pas terminée, c'est "
-                    "le montant de référence qui est tombé.")
-    changement = st.text_area(
-        "Si tu refaisais un mois, tu changerais quoi ?",
-        value=s6.get("changement", ""), key="s6_changement",
-        placeholder="Ex. : Je terminerais mes sections dès le début "
-                    "du mois, et je trancherais mes décisions au "
-                    "lieu de les laisser passer par défaut.")
-    saisie = {"categorie_ecart": categorie,
-              "pourquoi_ecart": pourquoi, "changement": changement}
-    if st.button("Enregistrer mon cahier", key="s6_enregistrer"):
-        donnees.enregistrer_s6(MAGASIN, identifiant, saisie)
-        st.success("Cahier enregistré.")
-    if st.button("J'ai terminé mon budget", type="primary",
-                 key="s6_terminer", use_container_width=True):
-        donnees.enregistrer_s6(MAGASIN, identifiant, saisie)
-        manques = []
-        if not (pourquoi or "").strip():
-            manques.append("Explique pourquoi ton plus gros écart "
-                           "est arrivé.")
-        if not (changement or "").strip():
-            manques.append("Écris ce que tu changerais si tu "
-                           "refaisais un mois.")
-        if manques:
-            for manque in manques:
-                st.error(manque)
-        else:
-            donnees.marquer_section_faite(MAGASIN, identifiant, "S6")
-            st.success("S6 terminée. Ton cahier de comptes est "
-                       "bouclé.")
-            aller("accueil")
+    if estimation is not None:
+        st.markdown(
+            f"<div class='note-crayon'>Ton estimation : "
+            f"{fmt_montant(estimation, signe=True)} · Le budget "
+            f"calculé : {fmt_montant(solde, signe=True)} · Écart : "
+            f"{fmt_montant(solde - float(estimation), signe=True)}"
+            "</div>", unsafe_allow_html=True)
+
+    noms_postes = [nom for nom, _m in budget["postes"]]
+    plus_gros_defaut = max(budget["postes"],
+                           key=lambda p: p[1])[0] if noms_postes else ""
+    index_defaut = (noms_postes.index(s6["plus_gros_poste"])
+                    if s6.get("plus_gros_poste") in noms_postes
+                    else noms_postes.index(plus_gros_defaut)
+                    if plus_gros_defaut in noms_postes else 0)
+    poste = st.selectbox(
+        "2. Ton plus gros poste de dépense, selon toi",
+        noms_postes, index=index_defaut, key="s6_poste")
+    explication = st.text_area(
+        "3. Explique l'écart entre ton estimation et le budget "
+        "calculé",
+        value=s6.get("explication_ecart", ""), key="s6_explication",
+        placeholder="Ex. J'avais oublié l'assurance et le "
+                    "cellulaire : à eux deux, c'est presque "
+                    "100 $ par mois.")
+    ajustement = ""
+    justification = ""
+    if solde < 0:
+        st.markdown(
+            "<div class='vie-attente'>Ton budget est "
+            f"<b>déficitaire de {fmt_montant(-solde)}</b> par mois : "
+            "il faut un ajustement concret, expliqué, pour "
+            "terminer la section.</div>", unsafe_allow_html=True)
+        ajustement = st.text_input(
+            "Ton ajustement concret pour rééquilibrer ton budget",
+            value=s6.get("ajustement", ""), key="s6_ajustement",
+            placeholder="Ex. Revenir à la passe d'autobus au lieu "
+                        "de l'auto : 140 $ de moins par mois.")
+        justification = st.text_area(
+            "Pourquoi cet ajustement-là ? Qu'est-ce qu'il change, "
+            "et qu'est-ce que tu perds en le faisant ?",
+            value=s6.get("justification", ""), key="s6_justification",
+            placeholder="Ex. L'autobus passe devant le cégep, je "
+                        "perds un peu de liberté mais je reviens "
+                        "dans le vert.")
+    saisie = {
+        "estimation_solde": st.session_state.get(
+            "s6_estimation", s6.get("estimation_solde")),
+        "explication_ecart": explication,
+        "plus_gros_poste": poste,
+        "ajustement": ajustement or s6.get("ajustement", "")
+        if solde >= 0 else ajustement,
+        "justification": justification or s6.get("justification", "")
+        if solde >= 0 else justification,
+    }
+    col_enr, col_fin = st.columns(2)
+    with col_enr:
+        if st.button("Enregistrer mon budget", key="s6_enregistrer",
+                     use_container_width=True):
+            donnees.enregistrer_s6(MAGASIN, identifiant, saisie)
+            st.success("Budget enregistré.")
+    with col_fin:
+        if st.button("J'ai terminé mon budget", type="primary",
+                     key="s6_terminer", use_container_width=True):
+            donnees.enregistrer_s6(MAGASIN, identifiant, saisie)
+            manques = donnees.s6_manquants(saisie, budget)
+            if manques:
+                for manque in manques:
+                    st.error(manque)
+            else:
+                donnees.marquer_section_faite(MAGASIN, identifiant,
+                                              "S6")
+                st.success("S6 terminée. Ton budget est bouclé.")
+                aller("accueil")
 
 
 # ------------------------------------------------------------------ page S7
 def page_s7(compte, dossier, profil):
     identifiant = compte["identifiant"]
-    vie = donnees.obtenir_vie(dossier)
     s7 = donnees.obtenir_s7(dossier)
-    score = donnees.calculer_score_vie(dossier, profil)
+    budget = donnees.budget_mensuel(dossier, profil)
+    s6 = donnees.obtenir_s6(dossier)
 
     st.markdown(
         "<div class='s7-mot'><h2>S7 · Le mot de la fin</h2>"
         "<div>Ta réflexion, épinglée sur la porte comme le premier "
-        "jour. Tout ce dont tu as besoin est dessous : tes bilans, "
-        "tes décisions, ton score. Relis-toi, puis écris.</div>"
+        "jour. Tout ce dont tu as besoin est dessous : tes chiffres "
+        "du projet. Relis-toi, puis écris.</div>"
         "</div>", unsafe_allow_html=True)
 
-    bilans = vie.get("bilans") or {}
-    if bilans:
-        morceaux = ["<div class='s7-mot'><h2>Tes bilans éclair</h2>"]
-        for mois in sorted(bilans, key=lambda x: int(x)):
-            b = bilans[mois]
-            morceaux.append(
-                f"<div class='s7-citation'>Mois {mois} · "
-                f"{b.get('question', '')} : {b.get('choix', '')}"
-                f"</div><div>{b.get('phrase', '')}</div>")
-        morceaux.append("</div>")
-        st.markdown("".join(morceaux), unsafe_allow_html=True)
-
-    decisions = vie.get("decisions") or {}
-    if decisions:
-        morceaux = ["<div class='s7-mot'><h2>Tes décisions</h2>"]
-        for mois in sorted(decisions, key=lambda x: int(x)):
-            d = decisions[mois]
-            effet = d.get("montant")
-            morceaux.append(
-                f"<div class='s7-citation'>Mois {mois} · "
-                f"{d.get('titre', '')} : {d.get('libelle', '')}"
-                + (f" ({fmt_montant(effet, signe=True)})"
-                   if effet is not None else "")
-                + (" · appliquée par défaut" if d.get("defaut")
-                   else "") + "</div>")
-            if d.get("pourquoi"):
-                morceaux.append(
-                    f"<div class='s6-pourquoi'>Pourquoi : "
-                    f"{d['pourquoi']}</div>")
-        morceaux.append("</div>")
-        st.markdown("".join(morceaux), unsafe_allow_html=True)
-
     st.markdown(
-        f"<div class='note-crayon'>Ton score de vie : "
-        f"{_affiche_points(score['total'])} sur 100 · Budget "
-        f"{_affiche_points(score['budget']['points'])}/40, Réserve "
-        f"{_affiche_points(score['reserve']['points'])}/20, "
-        f"Appartement {_affiche_points(score['appartement']['points'])}"
-        f"/20, Imprévus {_affiche_points(score['imprevus']['points'])}"
-        "/20.</div>", unsafe_allow_html=True)
+        f"<div class='note-crayon'>Ton projet en chiffres : "
+        f"installation {fmt_montant(budget['installation'])} "
+        f"(plafond {fmt_montant(donnees.PLAFOND_INSTALLATION)}), "
+        f"budget mensuel {fmt_montant(budget['solde_mensuel'], signe=True)}"
+        + (f", plus gros poste : {s6.get('plus_gros_poste')}"
+           if s6.get("plus_gros_poste") else "")
+        + ".</div>", unsafe_allow_html=True)
 
     appris = st.text_area(
         "Ce que l'argent t'a appris",
         value=s7.get("appris", ""), key="s7_appris",
         placeholder="Ex. : J'ai appris qu'un budget, ce n'est pas "
-                    "ce qu'on prévoit, c'est ce qui reste après les "
-                    "imprévus.")
+                    "ce qu'on gagne, c'est ce qui reste après les "
+                    "dépenses obligatoires.")
     couteuse = st.text_area(
         "Ta décision la plus coûteuse, et ce que tu feras autrement",
         value=s7.get("decision_couteuse", ""), key="s7_decision",
-        placeholder="Ex. : Attendre pour le frigo m'a coûté 260 $, "
-                    "plus cher que la réparation. La prochaine fois, "
-                    "je répare tout de suite.")
+        placeholder="Ex. : Prendre tout en Confort dans le salon "
+                    "m'a forcé à couper dans ma chambre. La "
+                    "prochaine fois, je priorise où je passe le "
+                    "plus de temps.")
     conseil = st.text_area(
         "Un conseil à ton moi de mars",
         value=s7.get("conseil", ""), key="s7_conseil",
-        placeholder="Ex. : Fais tes sections dès la première "
-                    "semaine, sinon la vie décide à ta place, et "
-                    "elle charge plus cher.")
+        placeholder="Ex. : Commence par les gros postes, le loyer "
+                    "et l'installation, avant de regarder les "
+                    "petites dépenses.")
     saisie = {"appris": appris, "decision_couteuse": couteuse,
               "conseil": conseil}
     if st.button("Enregistrer mon mot", key="s7_enregistrer"):
@@ -3939,8 +3569,7 @@ def page_s7(compte, dossier, profil):
             st.error("Il te manque : " + ", ".join(manques) + ".")
         else:
             donnees.marquer_section_faite(MAGASIN, identifiant, "S7")
-            st.success("S7 terminée. Ton mot de la fin est épinglé "
-                       "sur la porte.")
+            st.success("S7 terminée. Ton dossier est complet!")
             aller("accueil")
 
 
@@ -3970,16 +3599,6 @@ def main():
         return
     profil = PROFILS[int(compte["cas_numero"])]
 
-    nouveaux = donnees.appliquer_vie(MAGASIN, identifiant,
-                                      compte["groupe"], profil)
-    if nouveaux:
-        st.session_state["_nouveaux_mouvements"] = nouveaux
-        dossier = MAGASIN.charger_dossier(identifiant)
-    non_vues = donnees.annonces_non_vues(dossier)
-    if non_vues and st.session_state.get("_annonces_montre") != len(non_vues):
-        st.session_state["_annonces_montre"] = len(non_vues)
-        dialogue_annonces(identifiant, non_vues)
-
     entete_eleve(compte, profil)
     page = st.session_state.get("page", "accueil")
     barre_navigation(page)
@@ -4002,16 +3621,10 @@ def main():
         page_s7(compte, dossier, profil)
     elif page == "sections":
         page_sections(compte, dossier, profil)
-    elif page == "vie":
-        page_vie(compte, dossier, profil)
     elif page == "console":
         page_console(compte)
-    elif page == "score":
-        page_score(compte, dossier, profil)
     elif page == "guide":
         page_guide(compte, dossier, profil)
-    elif page == "imprevus":
-        page_imprevus(compte, dossier, profil)
 
     with st.container(key="acces_bar"):
         if st.button("Console du prof", key="vers_console"):
@@ -4025,1020 +3638,83 @@ def main():
 
 
 
-def _court(libelle):
-    """Version courte d'un libellé de mouvement, pour la porte."""
-    texte = libelle.split("(")[0].strip().rstrip(",")
-    return texte[:1].upper() + texte[1:] if texte else libelle
-
-
-def _bloc_ton_mois(compte, dossier, profil, params, mois_courant,
-                   jour_vie, paie):
-    """Le papier TON MOIS de la porte, vivant : avant le lancement,
-    l'aperçu des jours repères ; après, les mouvements du mois en
-    cours, les passés rayés au crayon, le prochain encerclé en rouge,
-    et l'état des deux rendez-vous du mois."""
-    if not params.get("lance_le") or mois_courant < 1:
-        bloc = (
-            "<div class='pf-papier pf-cal'><div class='pf-aimant pf-ableu'></div>"
-            "<div class='titre'><span>TON MOIS</span><span class='mois'>PAS ENCORE COMMENCÉ</span></div>"
-            "<table>"
-            f"<tr><td class='jour'><span class='cercle'>J1</span></td><td>Paie</td>"
-            f"<td class='plus'>+{fmt_montant(paie)}</td><td>Loyer, ta part</td>"
-            "<td class='avenir'>à la S2</td></tr>"
-            "<tr><td class='jour'>J5</td><td>Épicerie du mois, ta part</td>"
-            "<td class='avenir'>à la S5</td><td></td><td></td></tr>"
-            "<tr><td class='jour'>J10</td><td>Hydro et internet, ta part</td>"
-            "<td class='avenir'>à la S4</td><td></td><td></td></tr>"
-            "<tr><td class='jour'>J15</td><td>Cellulaire, assurance, transport</td>"
-            "<td class='avenir'>à la S5</td><td></td><td></td></tr>"
-            "</table></div>")
-        return bloc, ("C'est ton épargne de départ. Prochain mouvement : "
-                      "<b>jour 1, paie et loyer</b>, quand le calendrier "
-                      "va commencer.")
-    import copy as _copy
-    dossier_copie = _copy.deepcopy(dossier)
-    mouvements = donnees.generer_mouvements_mois(
-        dossier_copie, profil, params, min(mois_courant, donnees.MOIS_MAX),
-        compte["identifiant"])
-    # La décision par défaut ne paraît que lorsqu'elle est
-    # tombée (jour limite passé) : avant, l'élève peut encore
-    # décider, on ne l'affiche pas comme « manquée ».
-    mouvements = [m for m in mouvements
-                  if not (str(m.get("libelle", "")).startswith(
-                      "Décision manquée")
-                          and int(m.get("jour") or 0) >= jour_vie)]
-    # La décision PRISE par l'élève fait partie du mois : on
-    # l'ajoute au jour limite, pour que les totaux de TON MOIS
-    # disent tout l'argent du mois, comme le solde.
-    vie_bloc = donnees.obtenir_vie(dossier)
-    dec_bloc = (vie_bloc.get("decisions") or {}).get(
-        str(min(mois_courant, donnees.MOIS_MAX)))
-    if dec_bloc:
-        choix_bloc = next(
-            (c for c in donnees.BANQUE_CHOIX_VIE
-             if c["id"] == dec_bloc.get("choix_id")), None)
-        if choix_bloc:
-            opt_bloc = choix_bloc["options"][dec_bloc["option"]]
-            if dec_bloc.get("defaut"):
-                libelle_bloc = (f"Décision manquée : "
-                                f"{choix_bloc['titre']} "
-                                f"({opt_bloc['libelle']})")
-            else:
-                libelle_bloc = (f"Ta décision : "
-                                f"{choix_bloc['titre']} "
-                                f"({opt_bloc['libelle']})")
-            mouvements.append({
-                "mois": min(mois_courant, donnees.MOIS_MAX),
-                "jour": donnees.JOUR_LIMITE_DECISION,
-                "libelle": libelle_bloc,
-                "montant": dec_bloc.get(
-                    "montant", opt_bloc["montant"]),
-                "source": "decision"})
-    par_jour = {}
-    for m in mouvements:
-        par_jour.setdefault(m["jour"], []).append(m)
-    lignes = []
-    prochain = None
-    for jour in sorted(par_jour):
-        groupe = par_jour[jour]
-        passe = jour < jour_vie
-        if not passe and prochain is None:
-            prochain = groupe[0]
-        cellule_jour = (f"<span class='cercle'>J{jour}</span>"
-                        if not passe and prochain is groupe[0]
-                        else f"J{jour}")
-        for i, m in enumerate(groupe):
-            signe = "plus" if m["montant"] > 0 else "moins"
-            lignes.append(
-                f"<tr class='{'passe' if passe else ''}'>"
-                f"<td class='jour'>{cellule_jour if i == 0 else ''}</td>"
-                f"<td>{_court(m['libelle'])}</td>"
-                f"<td class='{signe}'>{fmt_montant(abs(m['montant']))}</td></tr>")
-    vie = donnees.obtenir_vie(dossier)
-    cle = str(min(mois_courant, donnees.MOIS_MAX))
-    decision = (vie.get("decisions") or {}).get(cle)
-    bilan = (vie.get("bilans") or {}).get(cle)
-    txt_decision = "prise ✓" if decision else "à prendre dans Ma vie"
-    txt_bilan = "fait ✓" if bilan else "à faire dans Ma vie"
-    if decision and bilan:
-        txt_rdv = ("Mois bouclé de ton bord : <b>décision prise</b> et "
-                   "<b>bilan fait</b>.")
-    else:
-        txt_rdv = (f"Ta décision du mois : <b>{txt_decision}</b> · "
-                   f"Ton bilan éclair : <b>{txt_bilan}</b>")
-    entrees = sum(m["montant"] for m in mouvements
-                  if m["montant"] > 0)
-    sorties = -sum(m["montant"] for m in mouvements
-                   if m["montant"] < 0)
-    bloc = (
-        "<div class='pf-papier pf-cal'><div class='pf-aimant pf-ableu'></div>"
-        f"<div class='titre'><span>TON MOIS</span><span class='mois'>MOIS "
-        f"{min(mois_courant, donnees.MOIS_MAX)} DE {donnees.MOIS_MAX} · "
-        f"JOUR {jour_vie} SUR 30</span></div>"
-        "<table>" + "".join(lignes) + "</table>"
-        "<div class='pf-cal-legende'>Rayé = déjà passé ce "
-        "mois-ci. Le cercle rouge = le prochain.</div>"
-        f"<div class='pf-cal-total'>Ce mois-ci : il entre "
-        f"{fmt_montant(entrees)} et il sort "
-        f"{fmt_montant(sorties)}.</div>"
-        f"<div class='rdv'>{txt_rdv}</div></div>")
-    passes = [m for m in mouvements if m.get("jour") is not None
-              and m["jour"] < jour_vie]
-    dernier_txt = ""
-    if passes:
-        dernier = max(passes, key=lambda m: m["jour"])
-        dernier_txt = (f"Dernier : <b>{_court(dernier['libelle'])}</b> "
-                       f"({fmt_montant(dernier['montant'], signe=True)}), "
-                       f"jour {dernier['jour']}.<br>")
-    if prochain is not None:
-        detail = (dernier_txt
-                  + f"Prochain mouvement : <b>jour {prochain['jour']}, "
-                  f"{_court(prochain['libelle']).lower()}</b> "
-                  f"({fmt_montant(prochain['montant'], signe=True)}).")
-    else:
-        detail = (dernier_txt
-                  + "Tous les mouvements du mois sont passés. "
-                  "Le prochain mois s'en vient.")
-    return bloc, detail
-
-
-
-def page_imprevus(compte, dossier, profil):
-    """Mes imprévus : l'élève inscrit le numéro de la carte qu'il a
-    pigée en classe, l'effet s'applique tout de suite à son solde,
-    et ses cartes restent épinglées ici. Les imprévus envoyés par
-    l'enseignant, eux, paraissent en fenêtre à la connexion et dans
-    le journal de Ma vie."""
-    message = st.session_state.pop("_imp_message", None)
-    if message:
-        st.success(message)
-    vie = donnees.obtenir_vie(dossier)
-    faites = list(vie.get("cartes") or [])
-    numeros_faits = {c.get("numero") for c in faites}
-    restantes = [c["numero"] for c in donnees.CARTES_IMPREVU
-                 if c["numero"] not in numeros_faits]
-    st.markdown(
-        "<section class='carte'><h2>Mes imprévus</h2>"
-        "<div class='aide'>Quand tu piges une carte d'imprévu en "
-        "classe, écris son numéro ici. Tu choisis ensuite comment "
-        "absorber son coût : tout de suite, ou avec un impact sur "
-        "ton mois prochain. Le montant est toujours expliqué. "
-        "Une carte ne se joue qu'une fois. Les surprises envoyées "
-        "par ton enseignant paraissent dans une fenêtre quand tu "
-        "te connectes, et dans ton journal de Ma vie.</div>"
-        "</section>",
-        unsafe_allow_html=True)
-    if not restantes:
-        st.info("Tu as inscrit toutes tes cartes d'imprévu. "
-                "Il n'en reste plus à jouer.")
-    # Le numéro se TAPE, pas se choisit dans une liste (Mathieu,
-    # 31 oct. 2026) : l'élève inscrit lui-même le numéro de la
-    # carte physique pigée en classe, dans une case numérique.
-    # Il ne peut donc pas magasiner la carte la moins chère.
-    with st.container(key="imp_saisie"):
-        numero_saisi = st.number_input(
-            "Le numéro écrit sur ta carte",
-            min_value=0, max_value=99, step=1, value=None,
-            placeholder="Ex. : 7",
-            key="imp_numero")
-        st.caption("Tape toi-même le numéro de la carte que tu "
-                   "as pigée en classe : il est écrit dessus.")
-    if numero_saisi is not None:
-        numero = int(numero_saisi)
-        if numero in numeros_faits:
-            st.info(f"La carte nº {numero}, tu l'as déjà inscrite : "
-                    "elle est épinglée en bas de cette page. Une "
-                    "carte ne se joue qu'une fois.")
-        else:
-            carte = donnees.carte_imprevu(numero)
-            if carte is None:
-                st.error(f"Il n'y a pas de carte nº {numero}. "
-                         "Vérifie le numéro écrit sur ta carte "
-                         "(il va de 1 à 30).")
-            else:
-                genre = ("Coût partagé avec ton coloc"
-                         if carte["partage"] else "Coût personnel")
-                st.markdown(
-                    "<div class='imp-carte'>"
-                    f"<div class='imp-entete'>IMPRÉVU · Nº {carte['numero']}</div>"
-                    f"<h3>{html.escape(carte['titre'])}</h3>"
-                    f"<div>{html.escape(carte['texte'])}</div>"
-                    f"<div class='imp-montant'>{fmt_montant(carte['montant'])}</div>"
-                    f"<div><b>{genre}.</b> "
-                    f"{html.escape(donnees.pourquoi_carte(carte))}</div>"
-                    "</div>",
-                    unsafe_allow_html=True)
-                part = donnees.part_carte(carte)
-                solde_actuel = float(dossier.get("solde") or 0)
-                dispos = donnees.strategies_disponibles(
-                    MAGASIN, compte["groupe"])
-                moitie = round(part / 2, 2)
-                reste = round(part - moitie, 2)
-
-                def _desc_strategie(sid):
-                    if sid == "tout-de-suite":
-                        return (f"Ta part de {fmt_montant(part)} "
-                                "sort de ton solde tout de suite "
-                                f"(il te restera "
-                                f"{fmt_montant(solde_actuel - part)}"
-                                "). Après, c'est réglé.")
-                    if sid == "deux-fois":
-                        return (f"{fmt_montant(moitie)} sort "
-                                f"maintenant, {fmt_montant(reste)} "
-                                "sortira le mois prochain. Ton "
-                                "solde respire, mais ton prochain "
-                                "mois commence avec ce poids.")
-                    if sid == "serrer":
-                        return (f"Ta part de {fmt_montant(part)} "
-                                "sort tout de suite, et ton "
-                                "épicerie du prochain mois est "
-                                "serrée d'avance (-10 %) : ce "
-                                "levier-là sera verrouillé.")
-                    return (f"Rien ne sort maintenant. Le mois "
-                            "prochain, tu rembourses "
-                            f"{fmt_montant(part + donnees.FRAIS_AVANCE_COLOC)} "
-                            "à ton coloc : son avance, plus "
-                            f"{fmt_montant(donnees.FRAIS_AVANCE_COLOC)} "
-                            "(le resto pour le remercier).")
-
-                titres_strat = {s["id"]: s["titre"] for s in dispos}
-                strat = st.radio(
-                    "Comment tu absorbes ce coup ? Ton choix "
-                    "change la suite.",
-                    [s["id"] for s in dispos],
-                    format_func=lambda sid: (
-                        f"{titres_strat[sid]} : "
-                        f"{_desc_strategie(sid)}"),
-                    key="imp_strategie")
-                if st.button("Je choisis et j'applique",
-                             type="primary", key="imp_appliquer"):
-                    try:
-                        res = donnees.appliquer_carte_imprevu(
-                            MAGASIN, compte["identifiant"],
-                            numero, strat)
-                        if strat == "deux-fois":
-                            message = (
-                                f"Carte nº {numero} inscrite : "
-                                f"{fmt_montant(-moitie, signe=True)} "
-                                "maintenant, et "
-                                f"{fmt_montant(reste)} suivront le "
-                                "mois prochain.")
-                        elif strat == "serrer":
-                            message = (
-                                f"Carte nº {numero} inscrite : "
-                                f"{fmt_montant(-part, signe=True)} "
-                                "appliqué, et ton épicerie du "
-                                "prochain mois est déjà serrée "
-                                "et verrouillée.")
-                        elif strat == "coloc-avance":
-                            message = (
-                                f"Carte nº {numero} inscrite : "
-                                "rien ne sort maintenant. Ton "
-                                "coloc avance "
-                                f"{fmt_montant(part)} ; tu le "
-                                "rembourseras le mois prochain ("
-                                f"{fmt_montant(part + donnees.FRAIS_AVANCE_COLOC)} "
-                                "en tout, avec les "
-                                f"{fmt_montant(donnees.FRAIS_AVANCE_COLOC)} "
-                                "du resto).")
-                        else:
-                            message = (
-                                f"Carte nº {numero} inscrite : "
-                                f"{fmt_montant(-part, signe=True)} "
-                                "appliqué à ton solde.")
-                        st.session_state["_imp_message"] = (
-                            message + " Tu la retrouves épinglée "
-                            "juste en dessous.")
-                        aller("imprevus")
-                    except ValueError as e:
-                        st.error(str(e))
-    if faites:
-        st.markdown("### Tes cartes déjà inscrites")
-        for entree in reversed(faites):
-            carte = donnees.carte_imprevu(entree.get("numero"))
-            titre = (carte["titre"] if carte
-                     else entree.get("titre", ""))
-            if entree.get("strategie_libelle"):
-                reponse_html = (
-                    "<div class='imp-reponse'>Ton choix : "
-                    f"{html.escape(entree['strategie_libelle'])}"
-                    "</div>")
-            elif entree.get("reponse"):
-                reponse_html = (
-                    "<div class='imp-reponse'>Ce que tu changes : "
-                    f"{html.escape(entree['reponse'])}</div>")
-            else:
-                reponse_html = ""
-            st.markdown(
-                "<div class='imp-carte'>"
-                f"<div class='imp-entete'>IMPRÉVU · Nº {entree.get('numero')} · {entree.get('date', '')}</div>"
-                f"<h3>{html.escape(titre)}</h3>"
-                f"<div class='imp-montant'>{fmt_montant(entree.get('montant', 0), signe=True)}</div>"
-                + reponse_html
-                + "</div>",
-                unsafe_allow_html=True)
-
-
-def _bloc_credit(compte, dossier, vie, mois_courant):
-    """Le crédit dans Ma vie : le choix du produit quand le solde
-    passe sous zéro, puis l'état du crédit (actif ou arrêté) et
-    le compteur d'intérêts payés."""
-    solde = float(dossier.get("solde") or 0)
-    produit = donnees.produit_credit(vie)
-    total_interets = donnees.interets_payes(vie)
-    if not produit and solde >= 0:
-        return
-    if not produit:
-        dette = -solde
-        couts = {}
-        for cle_p, info in donnees.PRODUITS_CREDIT.items():
-            couts[cle_p] = round(dette * info["taux"] / 12, 2)
-        st.markdown(
-            "<section class='carte bloc-accent'>"
-            "<h2>Tu es dans le rouge</h2>"
-            f"<div class='aide'>Ton solde est à "
-            f"<b>{fmt_montant(solde)}</b>. Dans la vraie vie, on ne "
-            "paie pas avec de l'argent qu'on n'a pas : quelqu'un "
-            "avance l'argent pour toi, et ça coûte des intérêts. "
-            "Choisis qui t'avance, avant le jour "
-            f"{donnees.JOUR_LIMITE_DECISION} du mois. Si tu ne "
-            "choisis pas, la vie choisira la carte de crédit, la "
-            "plus chère. Ce choix te suit pour tout le projet : "
-            "ton crédit s'activera chaque fois que tu seras sous "
-            "zéro, et il arrêtera dès que tu auras tout "
-            "remboursé.</div></section>",
-            unsafe_allow_html=True)
-        choix = st.radio(
-            "Qui avance l'argent ?",
-            ["carte", "marge"],
-            format_func=lambda c: (
-                f"La carte de crédit : 20,99 % par année. "
-                f"Sur ta dette de {fmt_montant(dette)}, un mois "
-                f"te coûterait environ {fmt_montant(couts['carte'])} "
-                f"d'intérêts."
-                if c == "carte" else
-                f"La marge de crédit : 9,95 % par année. "
-                f"Sur ta dette de {fmt_montant(dette)}, un mois "
-                f"te coûterait environ {fmt_montant(couts['marge'])} "
-                f"d'intérêts."),
-            key="credit_radio")
-        if st.button("Je choisis ce produit", type="primary"):
-            donnees.enregistrer_choix_credit(
-                MAGASIN, compte["identifiant"], choix, mois_courant)
-            st.rerun()
-        return
-    info = donnees.PRODUITS_CREDIT[produit]
-    taux_affiche = (f"{info['taux'] * 100:.2f}".replace(".", ",")
-                    + " %")
-    mention_defaut = (
-        " La vie l'a choisi à ta place, parce que tu n'avais pas "
-        "décidé avant le jour limite."
-        if (vie.get("credit") or {}).get("defaut") else "")
-    if solde < 0:
-        etat = (f"Tu dois présentement <b>{fmt_montant(-solde)}</b>. "
-                "Le 1er de chaque mois, les intérêts tombent sur ce "
-                "que tu dois, et ils s'ajoutent à ta dette.")
-    else:
-        etat = ("Ton solde est positif : <b>ton crédit est "
-                "arrêté</b>, il ne te coûte plus rien. Il se "
-                "réactivera tout seul si tu repasses sous zéro.")
-    compteur = (
-        f"<div class='aide'>Intérêts payés depuis le début : "
-        f"<b>{fmt_montant(total_interets)}</b>. C'est de l'argent "
-        "qui n'a rien acheté : juste le prix d'avoir été dans le "
-        "rouge.</div>" if total_interets > 0 else "")
-    st.markdown(
-        "<section class='carte'><h2>Ton crédit</h2>"
-        f"<div class='aide'>Tes dettes sont sur ta "
-        f"<b>{info['libelle']}</b> ({taux_affiche} par année)."
-        f"{mention_defaut}</div>"
-        f"<div class='aide'>{etat}</div>{compteur}</section>",
-        unsafe_allow_html=True)
-
-
-def page_vie(compte, dossier, profil):
-    if st.button("Retour à l'accueil"):
-        aller("accueil")
-    params = donnees.obtenir_parametres(MAGASIN, compte["groupe"])
-    vie = donnees.obtenir_vie(dossier)
-    mois_courant, journee_courante = donnees.position_dans_mois(params)
-    if not params.get("lance_le"):
-        st.markdown(
-            "<section class='carte'><h2>Le calendrier n'a pas commencé</h2>"
-            "<div>Ton enseignant le lancera en classe. D'ici là, avance "
-            "tes sections : quand la vie va commencer, tes montants "
-            "seront déjà les tiens.</div></section>",
-            unsafe_allow_html=True)
-        return
-    if donnees.calendrier_en_pause(params):
-        st.info("Le calendrier est sur pause (ton enseignant l'a mis en "
-                "attente). La vie reprendra bientôt.")
-    mois_courant = min(mois_courant, donnees.MOIS_MAX)
-    cle = str(mois_courant)
-    decision = (vie.get("decisions") or {}).get(cle) \
-        if mois_courant >= 1 else None
-    bilan = (vie.get("bilans") or {}).get(cle) \
-        if mois_courant >= 1 else None
-    nb_connexions = len(vie.get("connexions") or [])
-    if mois_courant >= 1:
-        plan = (vie.get("reglages") or {}).get(str(mois_courant + 1)) \
-            if mois_courant < donnees.MOIS_MAX else None
-        chip_plan = (
-            f"<span class='vie-etat {'fait' if plan else ''}'>"
-            f"Prochain mois : <b>{'réglé' if plan else 'à régler'}"
-            "</b></span>" if mois_courant < donnees.MOIS_MAX else "")
-        etats = (
-            f"<span class='vie-etat {'fait' if decision else ''}'>"
-            f"Décision : <b>{'tranchée' if decision else 'à trancher'}</b></span>"
-            f"<span class='vie-etat {'fait' if bilan else ''}'>"
-            f"Bilan éclair : <b>{'fait' if bilan else 'à faire'}</b></span>"
-            f"{chip_plan}"
-            f"<span class='vie-etat'>Connexions : <b>{nb_connexions} "
-            f"jour{'s' if nb_connexions > 1 else ''}</b></span>")
-        titre_vie = f"Ma vie · Mois {mois_courant}"
-    else:
-        etats = ("<span class='vie-etat'>Premier mois : "
-                 "<b>pas encore commencé</b></span>")
-        titre_vie = "Ma vie · Avant le premier mois"
-    st.markdown(
-        "<section class='vie-bandeau'>"
-        "<div class='mention'>LE JOURNAL DE BORD · ÉPINGLÉ SUR LA PORTE</div>"
-        f"<h2>{titre_vie}</h2>"
-        "<div class='phrase'>Ici, tu ne fais pas que regarder tes frais "
-        "passer. Tu tranches, tu laisses une trace, puis tu vois ce que "
-        "ton mois devient.</div>"
-        f"<div class='vie-etats'>{etats}</div></section>",
-        unsafe_allow_html=True)
-    if mois_courant >= 1:
-        st.markdown(
-            "<section class='carte'><h2>Le calendrier de ton "
-            "mois</h2><div class='aide'>Un mois de vie compte "
-            "30 jours, étalés sur une semaine réelle. Chaque "
-            "colonne est un vrai jour de la semaine : tu y vois "
-            "quels jours de vie il fait vivre, et ce qui tombe "
-            "chaque jour.</div>"
-            + html_calendrier_vie(journee_courante)
-            + "</section>", unsafe_allow_html=True)
-        _bloc_credit(compte, dossier, vie, mois_courant)
-
-    # --- La couche histoire : le coloc réagit (son post-it bleu
-    # de la porte s'éteint quand l'élève passe ici), et la
-    # décision du mois passé laisse une trace écrite.
-    if mois_courant >= 1:
-        reaction = donnees.reaction_coloc(dossier, mois_courant)
-        if reaction:
-            st.markdown(
-                "<section class='carte bloc-accent'>"
-                "<h2>Ton coloc a réagi</h2>"
-                f"<div class='aide'>{html.escape(reaction['texte'])}"
-                "</div>"
-                f"<div class='aide'>- {html.escape(profil['coloc']['prenom'])}, "
-                "ton coloc</div></section>",
-                unsafe_allow_html=True)
-            donnees.marquer_coloc_vu(
-                MAGASIN, compte["identifiant"], reaction["cle"])
-        if mois_courant >= 2:
-            passee = (vie.get("decisions") or {}).get(
-                str(mois_courant - 1))
-            if passee:
-                choix_p = donnees.choix_pour_mois(
-                    compte["identifiant"], mois_courant - 1)
-                options_p = choix_p.get("options") or []
-                idx_p = passee.get("option")
-                libelle_p = (options_p[idx_p]["libelle"]
-                             if isinstance(idx_p, int)
-                             and 0 <= idx_p < len(options_p) else "")
-                mention_p = (" La vie avait choisi à ta place, "
-                             "parce que tu n'avais pas décidé."
-                             if passee.get("defaut") else "")
-                pourquoi_p = passee.get("pourquoi") or ""
-                st.markdown(
-                    "<section class='carte'><h2>Le mois passé, "
-                    "dans ton histoire</h2>"
-                    f"<div class='aide'>Ta décision : "
-                    f"{html.escape(choix_p['titre'])}"
-                    f" ({html.escape(libelle_p)})."
-                    f"{mention_p}</div>"
-                    + (f"<div class='aide'>Pourquoi ça comptait : "
-                       f"{html.escape(pourquoi_p)}</div>"
-                       if pourquoi_p else "")
-                    + "<div class='aide'>Cette décision fait "
-                      "partie de ton histoire d'appart : tu la "
-                      "retrouveras en S7.</div></section>",
-                    unsafe_allow_html=True)
-
-    # --- Les deux rendez-vous du mois en cours ---
-    if mois_courant >= 1:
-        with st.container(key="vie_decision"):
-            st.markdown(
-                "<div class='vie-objet-mention'>Premier rendez-vous · "
-                "milieu de semaine</div>"
-                f"<div class='vie-objet-titre'>1. Ta décision du mois "
-                f"{mois_courant}</div>",
-                unsafe_allow_html=True)
-            if decision:
-                choix = next((c for c in donnees.BANQUE_CHOIX_VIE
-                              if c["id"] == decision["choix_id"]), None)
-                if choix:
-                    opt = choix["options"][decision["option"]]
-                    mention = ("La vie a choisi à ta place parce que tu "
-                               "n'avais pas décidé avant le jour limite, "
-                               f"le jour {donnees.JOUR_LIMITE_DECISION} "
-                               "du mois."
-                               if decision.get("defaut") else
-                               "C'est définitif : pas de retour en arrière.")
-                    pourquoi = (decision.get("pourquoi")
-                                or opt.get("pourquoi") or "")
-                    bloc_pourquoi = (
-                        "<div class='vie-fait-ligne'><b>Pourquoi ce "
-                        f"montant :</b> {pourquoi}</div>"
-                        if pourquoi else "")
-                    st.markdown(
-                        "<div class='vie-tampon'>TRANCHÉ</div>"
-                        "<div class='vie-fait-ligne'><b>Décidé :</b> "
-                        f"{opt['libelle']}</div>"
-                        "<div class='vie-fait-ligne'><b>Effet sur ton "
-                        "solde :</b> "
-                        f"{fmt_montant(decision['montant'], signe=True)}"
-                        "</div>"
-                        f"{bloc_pourquoi}"
-                        f"<div class='vie-texte'>{mention}</div>",
-                        unsafe_allow_html=True)
-            else:
-                choix = donnees.choix_pour_mois(compte["identifiant"],
-                                                mois_courant)
-                st.markdown(
-                    f"<div class='vie-scenario'>{choix['titre']}</div>"
-                    f"<div class='vie-texte'>{choix['texte']}</div>",
-                    unsafe_allow_html=True)
-                choix_idx = st.radio(
-                    "Tu fais quoi ?",
-                    options=list(range(len(choix["options"]))),
-                    format_func=lambda i: choix["options"][i]["libelle"],
-                    key=f"decision_radio_{mois_courant}")
-                st.markdown(
-                    "<div class='vie-texte'>Les montants ne sont pas "
-                    "écrits à côté des choix. Tu verras l'effet de ton "
-                    "choix seulement après l'avoir tranché.</div>"
-                    f"<div class='vie-texte'><b>À trancher avant "
-                    f"le {jour_reel_limite().lower()}.</b> Le jour "
-                    f"limite est le jour "
-                    f"{donnees.JOUR_LIMITE_DECISION} du mois ; tu "
-                    f"es au jour {journee_courante}. Passé ce "
-                    "jour, la vie décide à ta place.</div>",
-                    unsafe_allow_html=True)
-                if st.button("Je décide, sans retour en arrière",
-                             type="primary"):
-                    try:
-                        donnees.enregistrer_decision(
-                            MAGASIN, compte["identifiant"], mois_courant,
-                            int(choix_idx))
-                        st.rerun()
-                    except ValueError as erreur:
-                        st.error(str(erreur))
-        with st.container(key="vie_bilan"):
-            st.markdown(
-                "<div class='vie-objet-mention'>Deuxième rendez-vous · "
-                "fin de semaine</div>"
-                f"<div class='vie-objet-titre'>2. Ton bilan éclair du "
-                f"mois {mois_courant}</div>",
-                unsafe_allow_html=True)
-            if bilan:
-                st.markdown(
-                    f"<div class='vie-texte'><b>Question :</b> "
-                    f"{bilan['question']}</div>"
-                    "<div class='vie-fait-ligne'>Ta réponse : "
-                    f"{bilan['choix']}"
-                    + (f" · {bilan['phrase']}" if bilan["phrase"] else "")
-                    + "</div>"
-                    "<div class='vie-texte'>Ce bilan reste dans ton "
-                    "journal. Il te servira pour ta S6 et ta S7.</div>",
-                    unsafe_allow_html=True)
-            else:
-                question = donnees.BANQUE_BILANS[
-                    (mois_courant - 1) % len(donnees.BANQUE_BILANS)]
-                st.write(f"**{question}**")
-                reponse = st.radio(
-                    "En un mot :",
-                    ["Ça s'est bien passé", "C'était serré",
-                     "C'était difficile"],
-                    key=f"bilan_radio_{mois_courant}")
-                st.markdown(
-                    "<div class='vie-texte'>Complète la phrase "
-                    "commencée : une courte phrase suffit, et "
-                    "c'est elle qui te servira en S6 et en S7. "
-                    "Écris ta vraie réponse, avec tes chiffres : "
-                    "recopier l'exemple est refusé, et chaque "
-                    "bilan bâclé ou manqué enlève 10 % à ce que "
-                    "tu peux obtenir en S6 et en S7."
-                    "</div>",
-                    unsafe_allow_html=True)
-                phrase = st.text_input(
-                    "Ta phrase, pourquoi ?",
-                    value=donnees.bilan_amorce(mois_courant),
-                    key=f"bilan_phrase_{mois_courant}")
-                st.caption(
-                    f"Exemple : {donnees.bilan_exemple(mois_courant)}")
-                if st.button("Je note mon bilan"):
-                    try:
-                        donnees.enregistrer_bilan(
-                            MAGASIN, compte["identifiant"],
-                            mois_courant, reponse, phrase.strip())
-                        st.rerun()
-                    except ValueError as e:
-                        st.error(str(e))
-        if decision and bilan:
-            fermeture = donnees.date_fermeture_mois(params, mois_courant)
-            texte_fermeture = (
-                f" Le mois se ferme le {fermeture.strftime('%d/%m')}."
-                if fermeture else "")
-            courante = donnees.section_courante(dossier)
-            if courante:
-                texte_suite = (
-                    "Ta décision est prise et ton bilan est noté."
-                    f"{texte_fermeture} La prochaine chose concrète à "
-                    f"faire, c'est ta {courante}.")
-            else:
-                texte_suite = (
-                    "Ta décision est prise et ton bilan est noté."
-                    f"{texte_fermeture} Tes sections sont faites : il "
-                    "te reste à surveiller ton solde, tes imprévus et "
-                    "le prochain mois.")
-            st.markdown(
-                "<section class='vie-suite'><h2>Mois bouclé de ton "
-                f"bord</h2><div>{texte_suite}</div></section>",
-                unsafe_allow_html=True)
-            if courante:
-                if st.button(f"Continuer avec la {courante}"):
-                    aller(courante.lower()
-                          if courante in ("S1", "S2", "S3")
-                          else "sections")
-            else:
-                if st.button("Retourner à ma porte"):
-                    aller("accueil")
-        if mois_courant < donnees.MOIS_MAX:
-            plan = (vie.get("reglages") or {}).get(str(mois_courant + 1))
-            with st.container(key="vie_reglages"):
-                st.markdown(
-                    "<div class='vie-objet-mention'>Troisième geste · "
-                    "préparer la suite</div>"
-                    f"<div class='vie-objet-titre'>3. Prépare ton mois "
-                    f"{mois_courant + 1}</div>"
-                    "<div class='vie-texte'>Trois réglages, tirés de "
-                    "tes propres chiffres. Ils s'appliqueront le mois "
-                    "prochain, jamais à rebours. Tu peux ajuster ton "
-                    "plan tant que le mois en cours n'est pas fermé."
-                    "</div>",
-                    unsafe_allow_html=True)
-                LIB_HEURES = {
-                    "garder": "Garder mes heures",
-                    "plus": "Demander 4 h de plus par semaine",
-                    "moins": "Réduire de 4 h par semaine, "
-                             "pour étudier"}
-                LIB_EPICERIE = {
-                    "normal": "Comme d'habitude",
-                    "serrer": "Serrer un peu (-10 %)",
-                    "mieux": "Mieux manger (+10 %)"}
-                LIB_ELECTRICITE = {
-                    "normal": "Comme d'habitude",
-                    "econome": "Économe (-10 %)",
-                    "confort": "Confort (+10 %)"}
-                heures = st.radio(
-                    "Tes heures de travail",
-                    options=["garder", "plus", "moins"],
-                    format_func=lambda c: LIB_HEURES[c],
-                    horizontal=True, key=f"reg_heures_{mois_courant}",
-                    index=["garder", "plus", "moins"].index(
-                        plan["heures"]) if plan else 0)
-                verrou_epicerie = (plan or {}).get(
-                    "verrou_epicerie")
-                epicerie = st.radio(
-                    "Ton épicerie",
-                    options=["normal", "serrer", "mieux"],
-                    format_func=lambda c: LIB_EPICERIE[c],
-                    horizontal=True, key=f"reg_epicerie_{mois_courant}",
-                    index=["normal", "serrer", "mieux"].index(
-                        plan["epicerie"]) if plan else 0,
-                    disabled=bool(verrou_epicerie))
-                if verrou_epicerie:
-                    st.caption(
-                        "Ton épicerie est serrée d'avance et "
-                        f"verrouillée par ta carte nº "
-                        f"{verrou_epicerie} : c'est le choix que "
-                        "tu as fait dans Mes imprévus.")
-                electricite = st.radio(
-                    "Ton électricité",
-                    options=["normal", "econome", "confort"],
-                    format_func=lambda c: LIB_ELECTRICITE[c],
-                    horizontal=True,
-                    key=f"reg_electricite_{mois_courant}",
-                    index=["normal", "econome", "confort"].index(
-                        plan["electricite"]) if plan else 0)
-                candidat = {"heures": heures, "epicerie": epicerie,
-                            "electricite": electricite}
-                # Ton plan, levier par levier : l'effet en
-                # dollars de CHAQUE levier sur ses chiffres à
-                # lui, et son effet de vie. Sans ça, il coche
-                # un peu n'importe quoi (Mathieu, 31 oct.).
-                infos_plan = donnees.effets_reglages(
-                    dossier, profil, params, mois_courant + 1,
-                    candidat)
-                eff = infos_plan["effets"]
-                bases = infos_plan["base"]
-                VIE_HEURES = {
-                    "garder": "Ton horaire ne change pas.",
-                    "plus": "Tu rentres plus tard et tu seras "
-                            "plus fatigué : tes cours et ton "
-                            "coloc vont le sentir.",
-                    "moins": "Plus de temps pour étudier et "
-                             "souffler."}
-                VIE_EPICERIE = {
-                    "normal": "Vos repas restent comme "
-                              "d'habitude.",
-                    "serrer": "Les repas se répètent un peu, "
-                              "et ton coloc risque de trouver "
-                              "la fin du mois serrée.",
-                    "mieux": "Vous mangez mieux : ça paraît "
-                             "dans l'énergie et dans l'humeur "
-                             "à la maison."}
-                VIE_ELECTRICITE = {
-                    "normal": "Le chauffage reste comme "
-                              "d'habitude.",
-                    "econome": "On baisse le chauffage d'un "
-                               "cran et on met un chandail "
-                               "de plus.",
-                    "confort": "Bien au chaud tout le mois, "
-                               "sans avoir à y penser."}
-
-                def _argent_heures():
-                    if eff["heures"] > 0:
-                        return (f"+{fmt_montant(eff['heures'])} "
-                                "de paie nette")
-                    if eff["heures"] < 0:
-                        return (f"{fmt_montant(eff['heures'], signe=True)} "
-                                "de paie nette")
-                    return "paie inchangée"
-
-                def _argent_poste(effet, base, nom):
-                    if effet > 0:
-                        return (f"tu économises "
-                                f"{fmt_montant(effet)} sur "
-                                f"{fmt_montant(base)}")
-                    if effet < 0:
-                        return (f"tu dépenses "
-                                f"{fmt_montant(-effet)} de plus "
-                                f"sur {fmt_montant(base)}")
-                    return f"reste à {fmt_montant(base)}"
-
-                lignes_plan = (
-                    "<div class='vie-objet-mention'>Ton plan, "
-                    "levier par levier</div>"
-                    "<div class='ligne'><div>"
-                    f"<b>Heures</b> : {LIB_HEURES[heures]}<br>"
-                    f"<span class='vie-texte'>"
-                    f"{VIE_HEURES[heures]}</span></div>"
-                    f"<div class='valeur'>{_argent_heures()}</div>"
-                    "</div>"
-                    "<div class='ligne'><div>"
-                    f"<b>Épicerie</b> : {LIB_EPICERIE[epicerie]}"
-                    f"<br><span class='vie-texte'>"
-                    f"{VIE_EPICERIE[epicerie]}</span></div>"
-                    f"<div class='valeur'>"
-                    f"{_argent_poste(eff['epicerie'], bases['epicerie'], 'épicerie')}"
-                    "</div></div>"
-                    "<div class='ligne'><div>"
-                    f"<b>Électricité</b> : "
-                    f"{LIB_ELECTRICITE[electricite]}<br>"
-                    f"<span class='vie-texte'>"
-                    f"{VIE_ELECTRICITE[electricite]}</span></div>"
-                    f"<div class='valeur'>"
-                    f"{_argent_poste(eff['electricite'], bases['electricite'], 'électricité')}"
-                    "</div></div>")
-                st.markdown(lignes_plan, unsafe_allow_html=True)
-                _, total_plan = donnees.projeter_mois(
-                    dossier, profil, params, mois_courant + 1, candidat)
-                _, total_base = donnees.projeter_mois(
-                    dossier, profil, params, mois_courant + 1,
-                    {"heures": "garder", "epicerie": "normal",
-                     "electricite": "normal"})
-                delta_plan = round(total_plan - total_base, 2)
-                st.markdown(
-                    f"<div class='vie-projection'><div>Avec ce plan, "
-                    f"ton mois {mois_courant + 1} donnerait "
-                    f"<b>{fmt_montant(total_plan, signe=True)}</b> au "
-                    f"total, soit <b>{fmt_montant(delta_plan, signe=True)}"
-                    "</b> par rapport à ne rien changer.</div></div>",
-                    unsafe_allow_html=True)
-                if plan:
-                    st.markdown(
-                        "<div class='vie-texte'>Plan déjà noté pour "
-                        "ce mois-là : tu peux encore l'ajuster.</div>",
-                        unsafe_allow_html=True)
-                if st.button("Je garde ce plan", type="primary"):
-                    donnees.enregistrer_reglages(
-                        MAGASIN, compte["identifiant"], mois_courant,
-                        heures, epicerie, electricite)
-                    st.rerun()
-
-    # --- Le journal des mouvements, mois par mois ---
-    st.markdown("### Ton journal, mois par mois")
-    mouvements = vie.get("mouvements") or []
-    if not mouvements:
-        st.markdown(
-            "<section class='vie-attente'><b>Rien pour l'instant : le "
-            "premier mois n'est pas encore terminé.</b> Reviens après "
-            "la première semaine. À la fermeture, la paie, le loyer et "
-            "les frais du mois 1 vont tomber ici d'un coup, avec le "
-            "total du mois.</section>",
-            unsafe_allow_html=True)
-    par_mois = {}
-    for m in mouvements:
-        par_mois.setdefault(m.get("mois") or 0, []).append(m)
-    for mois in sorted(par_mois, reverse=True):
-        groupe = par_mois[mois]
-        total = sum(m["montant"] for m in groupe)
-        titre = f"Mois {mois}" if mois else "Hors calendrier"
-        def _ligne_journal(m):
-            pourquoi = m.get("pourquoi") or ""
-            sous = (f"<div class='vie-journal-pourquoi'>Pourquoi : "
-                    f"{pourquoi}</div>" if pourquoi else "")
-            badge = ("<b>AUJOURD'HUI · </b>"
-                     if m.get("date_reelle")
-                     == datetime.date.today().isoformat() else "")
-            return (f"<div class='ligne'><div>{badge}"
-                    f"{_court(m['libelle'])}"
-                    f"{sous}</div>"
-                    f"<div class='valeur'>"
-                    f"{fmt_montant(m['montant'], signe=True)}</div>"
-                    f"</div>")
-        lignes = "".join(_ligne_journal(m) for m in groupe)
-        st.markdown(
-            f"<section class='vie-recu'><h2>{titre}</h2>" + lignes
-            + "<div class='ligne total'><div>Solde du mois</div>"
-            f"<div class='valeur'>{fmt_montant(total, signe=True)}</div></div>"
-            "</section>", unsafe_allow_html=True)
-    st.markdown(
-        f"<div class='note-crayon'>Tu t'es connecté "
-        f"{len(vie.get('connexions') or [])} jour"
-        f"{'s' if len(vie.get('connexions') or []) > 1 else ''} "
-        f"depuis le début du projet.</div>",
-        unsafe_allow_html=True)
-
-
-CODE_PROF = "1959"
-
-
-@st.dialog("Un mot de ton enseignant")
-def dialogue_annonces(identifiant, annonces):
-    for annonce in annonces:
-        st.write(annonce["texte"])
-    if st.button("J'ai compris"):
-        donnees.marquer_annonces_vues(MAGASIN, identifiant)
-        st.rerun()
-
-
-def _etat_groupe(groupe):
-    params = donnees.obtenir_parametres(MAGASIN, groupe)
-    if not params.get("lance_le"):
-        return params, "non lancé"
-    mois, _ = donnees.position_dans_mois(params)
-    if donnees.calendrier_en_pause(params):
-        return params, f"en pause (mois {min(mois, donnees.MOIS_MAX)})"
-    return params, f"mois {min(mois, donnees.MOIS_MAX)} de {donnees.MOIS_MAX}"
-
-
-def _dossier_resume_md(identifiant, groupe, params, texte=False):
-    """Le dossier résumé d'une page (plan v2, section 9) : totaux
-    recomptés, écarts vécu contre prévu, drapeaux, preuves en liens,
-    imprévus reçus et réflexion S7. En markdown pour l'écran, en
-    texte pour le téléchargement."""
+def _dossier_resume_md(identifiant, groupe, params=None, texte=False):
+    """Le dossier résumé d'un élève : progression datée, totaux
+    recomptés à partir des sections, budget S6, drapeaux
+    d'incomplétude et réflexion S7. En markdown."""
     compte = MAGASIN.compte_par_identifiant(identifiant)
     dossier = MAGASIN.charger_dossier(identifiant) or {}
     profil = PROFILS[int(compte["cas_numero"])]
-    vie = donnees.obtenir_vie(dossier)
-    score = donnees.calculer_score_vie(dossier, profil)
-    comp6 = donnees.comparer_prevu_vecu(dossier, profil, params)
+    budget = donnees.budget_mensuel(dossier, profil)
+    s6 = donnees.obtenir_s6(dossier)
     lignes = []
     lignes.append(f"## Dossier résumé : {compte['nom_affiche']}")
     lignes.append(
         f"Groupe {groupe} · Cas {compte['cas_numero']} "
         f"({profil['prenom']}, "
         f"{ {'etudes': 'aux études', 'emploi': 'en emploi'}.get(profil['situation'], profil['situation'])}"
-        f") · Paie du "
-        f"profil : {fmt_montant(donnees._paie_profil(profil))} par "
-        f"mois · Solde actuel : {fmt_montant(dossier.get('solde') or 0)}"
-        f" · Mois de vie fermés : {vie.get('mois_appliques') or 0}")
-    lignes.append(
-        f"**Score de vie : {_affiche_points(score['total'])}/100** "
-        f"(budget {_affiche_points(score['budget']['points'])}/40, "
-        f"réserve {_affiche_points(score['reserve']['points'])}/20, "
-        f"appartement {_affiche_points(score['appartement']['points'])}"
-        f"/20, imprévus {_affiche_points(score['imprevus']['points'])}"
-        "/20). Le score ne compte pas dans la note.")
+        f") · Revenus du profil : "
+        f"{fmt_montant(donnees.revenus_mensuels(profil))} par mois "
+        f"· Épargne de départ : "
+        f"{fmt_montant(profil['epargne_depart'])}")
     lignes.append("**Sections**")
-    completions = vie.get("completions") or {}
+    completions = dossier.get("completions") or {}
     progression = dossier.get("progression") or {}
     for code, nom in donnees.SECTIONS:
         fait = progression.get(code) == "fait"
         comp = completions.get(code) or {}
         detail = ""
         if fait and comp.get("date"):
-            facteur = donnees.facteur_section(code, comp["date"],
-                                              params)
             detail = f"terminée le {comp['date']}"
-            if facteur < 1.0:
-                detail += (f", en retard (fenêtre notée : "
-                           f"{int(facteur * 100)} %)")
         lignes.append(f"- {code} {nom} : "
                       f"{'faite. ' if fait else 'à faire. '}{detail}")
     s3 = donnees.obtenir_s3(dossier)
     lignes.append(
         f"**Totaux recomptés** : installation "
         f"{fmt_montant(donnees.total_installation(s3))} (plafond "
-        f"{fmt_montant(donnees.PLAFOND_INSTALLATION)}) · S6, sur "
-        f"{comp6['mois']} mois : prévu "
-        f"{fmt_montant(comp6['total_prevu'])}, vécu "
-        f"{fmt_montant(comp6['total_vecu'])}, écart "
-        f"{fmt_montant(comp6['ecart_total'], signe=True)} · "
-        f"connexions : {len(vie.get('connexions') or [])} jours")
-    if comp6["lignes"]:
-        gros = max(comp6["lignes"], key=lambda l: abs(l["ecart"]))
+        f"{fmt_montant(donnees.PLAFOND_INSTALLATION)}) · budget "
+        f"mensuel : revenus {fmt_montant(budget['revenus'])}, "
+        f"dépenses {fmt_montant(budget['total_depenses'])}, solde "
+        f"{fmt_montant(budget['solde_mensuel'], signe=True)} · "
+        f"premier mois (sorties) : "
+        f"{fmt_montant(budget['premier_mois_sorties'])}")
+    s1 = donnees.obtenir_s1(dossier)
+    if (s1.get("entente") or "").strip():
         lignes.append(
-            f"Plus gros écart S6 : {gros['nom']} "
-            f"({fmt_montant(gros['ecart'], signe=True)}).")
-    analyse_b = donnees.analyser_bilans(
-        dossier, donnees.mois_fermes(params))
-    lignes.append("**Bilans éclair** (la matière de la S6 et "
-                  "de la S7)")
-    bilans_r = vie.get("bilans") or {}
-    mois_r = sorted({int(m) for m in bilans_r}
-                    | set(range(1, (donnees.mois_fermes(params))
-                                + 1)))
-    for m in mois_r:
-        b_r = bilans_r.get(str(m))
-        if b_r:
-            tag = (" · EXPÉDIÉ" if m in analyse_b["expedies"]
-                   else "")
-            lignes.append(
-                f"- Mois {m} : « {b_r.get('phrase', '')} »{tag}")
-        else:
-            lignes.append(f"- Mois {m} : manqué.")
-    lignes.append(
-        f"Problèmes de bilans : {analyse_b['problemes']} "
-        f"(expédiés : {len(analyse_b['expedies'])}, manqués : "
-        f"{len(analyse_b['manques'])}) · **Plafond S6 et S7 : "
-        f"{int(analyse_b['plafond'] * 100)} %** "
-        "(-10 % par bilan expédié ou manqué, plancher 50 %).")
+            f"**Entente de colocation (S1)** : {s1['entente']}")
+    if s6.get("plus_gros_poste"):
+        lignes.append(
+            f"Plus gros poste selon l'élève : "
+            f"{s6['plus_gros_poste']}.")
+    if s6.get("explication_ecart"):
+        lignes.append(
+            f"Explication de l'écart (S6) : "
+            f"{s6['explication_ecart']}")
+    if budget["solde_mensuel"] < 0:
+        lignes.append(
+            f"Budget déficitaire : ajustement de l'élève : "
+            f"{s6.get('ajustement') or '(non écrit)'} · "
+            f"justification : {s6.get('justification') or '(non écrite)'}")
+    concessions = [c for c in s3.get("concessions") or []
+                   if (c.get("quoi") or "").strip()]
+    if concessions:
+        lignes.append("**Concessions S3**")
+        for c in concessions:
+            lignes.append(f"- {c.get('quoi')} : "
+                          f"{c.get('explication')}")
     drapeaux = []
     if donnees.s2_manquants(donnees.obtenir_s2(dossier)):
         drapeaux.append("S2 incomplète")
     if donnees.s3_manquants(s3):
-        drapeaux.append("S3 incomplète ou articles sans preuve")
+        drapeaux.append("S3 incomplète ou au-dessus du plafond")
     if donnees.s4_manquants(donnees.obtenir_s4(dossier)):
         drapeaux.append("S4 incomplète")
     if donnees.s5_manquants(donnees.obtenir_s5(dossier)):
         drapeaux.append("S5 incomplète")
-    nb_defaut = sum(1 for d in (vie.get("decisions") or {}).values()
-                    if d.get("defaut"))
-    if nb_defaut:
-        drapeaux.append(f"{nb_defaut} décision(s) appliquée(s) "
-                        "par défaut")
+    if donnees.s6_manquants(s6, budget):
+        drapeaux.append("S6 incomplète")
     lignes.append("**Drapeaux** : "
                   + (" ; ".join(drapeaux) if drapeaux else "aucun."))
-    cartes_r = vie.get("cartes") or []
-    if cartes_r:
-        lignes.append("**Cartes pigées en classe**")
-        for c in cartes_r:
-            lignes.append(
-                f"- nº {c.get('numero')} : {c.get('titre')} "
-                f"({fmt_montant(c.get('montant') or 0, signe=True)}"
-                f"), inscrite le {c.get('date')}, choix : "
-                f"{c.get('strategie_libelle') or '—'}")
-    recus = [m for m in vie.get("mouvements") or []
-             if m.get("source") == "imprevu"]
-    if recus:
-        lignes.append("**Imprévus reçus**")
-        for m in recus:
-            lignes.append(
-                f"- Mois {m.get('mois')} : {m.get('libelle')} "
-                f"({fmt_montant(m.get('montant') or 0, signe=True)})")
-    liens = []
-    for piece, articles in (s3.get("pieces") or {}).items():
-        for a in articles:
-            if donnees.article_prouve(a):
-                liens.append((f"{piece} : {a.get('nom')}",
-                              a.get("lien")))
-    for a in s3.get("electro") or []:
-        if donnees.article_prouve(a):
-            liens.append((f"Électroménager : {a.get('nom')}",
-                          a.get("lien")))
-    if liens:
-        lignes.append("**Preuves S3**")
-        for nom_lien, url in liens:
-            if texte:
-                lignes.append(f"- {nom_lien} : {url}")
-            else:
-                lignes.append(f"- [{nom_lien}]({url})")
     s7 = donnees.obtenir_s7(dossier)
     if any((s7.get(cle) or "").strip()
            for cle in ("appris", "decision_couteuse", "conseil")):
@@ -5049,7 +3725,7 @@ def _dossier_resume_md(identifiant, groupe, params, texte=False):
                       f"{s7.get('decision_couteuse', '')}")
         lignes.append(f"- Conseil à son moi de mars : "
                       f"{s7.get('conseil', '')}")
-    return "\n\n".join(lignes) if texte else "\n\n".join(lignes)
+    return "\n\n".join(lignes)
 
 
 def _mod_head(titre, led="vert", aide=None):
@@ -5077,511 +3753,120 @@ def page_console(compte):
             code = st.text_input("Code du prof", type="password",
                                  key="console_code")
             if st.button("Ouvrir la console"):
-                if code == CODE_PROF:
+                _code_attendu = st.secrets.get("CODE_PROF_APPART")
+                if _code_attendu and code == _code_attendu:
                     st.session_state["console_ok"] = True
                     st.rerun()
                 else:
                     st.error("Code incorrect.")
             return
 
-        # Le groupe se choisit une fois, en haut du panneau : il vaut
-        # pour la vue d'ensemble, la fiche d'un élève et les actions.
+        # Le groupe se choisit une fois, en haut du panneau : il
+        # vaut pour la vue d'ensemble et la fiche d'un élève.
         groupe = st.selectbox(
             "Groupe affiché (ce choix vaut pour tous les onglets)",
             donnees.GROUPES, key="console_groupe")
-        params, _ = _etat_groupe(groupe)
-        mois_courant, _ = donnees.position_dans_mois(params)
         comptes_groupe = MAGASIN.comptes_du_groupe(groupe)
-        noms = {c["identifiant"]: c["nom_affiche"] for c in comptes_groupe}
+        noms = {c["identifiant"]: c["nom_affiche"]
+                for c in comptes_groupe}
 
-        (onglet_vue, onglet_eleve, onglet_agir, onglet_temps,
-         onglet_journal) = st.tabs(
-            ["Vue d'ensemble", "Un élève", "Agir sur le groupe",
-             "Temps et réglages", "Journal"])
+        (onglet_vue, onglet_eleve, onglet_journal) = st.tabs(
+            ["Vue d'ensemble", "Un élève", "Journal"])
 
         # -------------------------------------------- Vue d'ensemble
         with onglet_vue:
+            _mod_head("La classe", "vert",
+                      "Sections terminées, installation et solde de "
+                      "budget de chaque élève. Le détail d'un élève "
+                      "est dans l'onglet Un élève.")
             lignes = []
-            alertes = []
-            nb_negatifs = 0
             for c in comptes_groupe:
                 d = MAGASIN.charger_dossier(c["identifiant"]) or {}
-                vie = donnees.obtenir_vie(d)
                 faites = sum(
                     1 for v in (d.get("progression") or {}).values()
                     if v == "fait")
-                retards = []
-                for code, comp in (vie.get("completions") or {}).items():
-                    f = donnees.facteur_section(code, comp.get("date"),
-                                                params)
-                    if f < 1.0:
-                        retards.append(f"{code} ({int(f * 100)} %)")
-                cle = str(min(mois_courant, donnees.MOIS_MAX))
                 try:
-                    score_vie = donnees.calculer_score_vie(
-                        d, PROFILS[int(c["cas_numero"])])["total"]
+                    profil_e = PROFILS[int(c["cas_numero"])]
+                    budget_e = donnees.budget_mensuel(d, profil_e)
+                    install_txt = fmt_montant(
+                        donnees.total_installation(
+                            donnees.obtenir_s3(d)))
+                    solde_txt = fmt_montant(
+                        budget_e["solde_mensuel"], signe=True)
                 except Exception:
-                    score_vie = 0
-                connexions = vie.get("connexions") or []
-                decision = (vie.get("decisions") or {}).get(cle) or {}
+                    install_txt = "-"
+                    solde_txt = "-"
                 lignes.append({
-                    "Élève": c["nom_affiche"], "Cas": c["cas_numero"],
+                    "Élève": c["nom_affiche"],
+                    "Cas": c["cas_numero"],
                     "Sections": f"{faites}/7",
-                    "Score": _affiche_points(score_vie),
-                    "Solde": fmt_montant(d.get("solde") or 0),
-                    "Mois atteint": vie.get("mois_appliques") or 0,
-                    "Décision": ("manquée" if decision.get("defaut")
-                                 else "faite" if decision else "à faire"),
-                    "Bilan": "fait" if cle in (vie.get("bilans") or {})
-                             else "à faire",
-                    "Retards": ", ".join(retards) or "-",
-                    "Dernière connexion": connexions[-1] if connexions
-                                          else "jamais",
-                    "Gelé": "oui" if vie.get("gele") else "-",
+                    "Installation (part)": install_txt,
+                    "Solde mensuel (S6)": solde_txt,
                 })
-                raisons = []
-                if (d.get("solde") or 0) < 0:
-                    raisons.append("solde négatif")
-                    nb_negatifs += 1
-                if not connexions:
-                    raisons.append("jamais connecté")
-                if decision.get("defaut"):
-                    raisons.append("décision manquée ce mois-ci")
-                if retards:
-                    raisons.append("en retard : " + ", ".join(retards))
-                if raisons:
-                    grave = ((d.get("solde") or 0) < 0
-                             or bool(decision.get("defaut")))
-                    alertes.append((c["nom_affiche"], raisons,
-                                    "rouge" if grave else "orange"))
-            tuiles = st.columns(4)
-            mois_affiche = (f"{min(mois_courant, donnees.MOIS_MAX)} / 9"
-                            if params.get("lance_le") else "—")
-            donnees_tuiles = [
-                (str(len(comptes_groupe)), f"Élèves · groupe {groupe}", ""),
-                (mois_affiche, "Mois de vie en cours", "jaune"),
-                (str(len(alertes)), "À surveiller",
-                 "alerte" if alertes else ""),
-                (str(nb_negatifs), "Soldes négatifs",
-                 "alerte" if nb_negatifs else ""),
-            ]
-            for col, (n, l, classe) in zip(tuiles, donnees_tuiles):
-                col.markdown(
-                    f'<div class="tuile {classe}"><div class="n">{n}</div>'
-                    f'<div class="l">{l}</div></div>',
+            if lignes:
+                st.dataframe(lignes, use_container_width=True,
+                             hide_index=True)
+            else:
+                st.markdown(
+                    "<div class='mod-aide'>Aucun élève inscrit dans "
+                    "ce groupe pour le moment.</div>",
                     unsafe_allow_html=True)
-            with st.container(key="mod_alertes"):
-                _mod_head("À surveiller",
-                          "rouge" if alertes else "vert",
-                          "Ce qui demande ton oeil, dans ce groupe, "
-                          "maintenant.")
-                if alertes:
-                    for nom_a, raisons, couleur in alertes:
-                        st.markdown(
-                            f'<div class="alerte-ligne">'
-                            f'<span class="led {couleur}"></span>'
-                            f'<span><b>{nom_a}</b> : '
-                            f'{" ; ".join(raisons)}</span></div>',
-                            unsafe_allow_html=True)
-                else:
-                    st.write("Rien à signaler dans ce groupe.")
-            with st.container(key="mod_classe"):
-                _mod_head("La classe", "vert",
-                          "Tout le groupe d'un coup d'oeil. Le détail "
-                          "d'un élève est dans l'onglet Un élève.")
-                if lignes:
-                    st.dataframe(lignes, use_container_width=True,
-                                 hide_index=True)
-                else:
-                    st.write("Aucun compte dans ce groupe pour "
-                             "l'instant.")
 
-        # -------------------------------------------------- Un élève
+        # ------------------------------------------------- Un élève
         with onglet_eleve:
             if not comptes_groupe:
-                st.write("Aucun compte dans ce groupe pour l'instant.")
+                st.markdown(
+                    "<div class='mod-aide'>Aucun élève dans ce "
+                    "groupe.</div>", unsafe_allow_html=True)
             else:
-                eleve = st.selectbox("Élève", list(noms),
-                                     format_func=lambda i: noms[i],
-                                     key="eleve_tout")
-                d_eleve = MAGASIN.charger_dossier(eleve) or {}
-                vie_eleve = donnees.obtenir_vie(d_eleve)
-                faites_e = sum(
-                    1 for v in (d_eleve.get("progression") or {}).values()
-                    if v == "fait")
-                with st.container(key="mod_fiche"):
-                    _mod_head(f"Fiche de {noms[eleve]}", "vert",
-                              "Son résumé d'une page, prêt à imprimer "
-                              "ou à montrer.")
-                    st.markdown(
-                        f"**{faites_e}/7 sections** · solde "
-                        f"**{fmt_montant(d_eleve.get('solde') or 0)}** · "
-                        f"mois atteint "
-                        f"**{vie_eleve.get('mois_appliques') or 0}**"
-                        + (" · **calendrier gelé**"
-                           if vie_eleve.get("gele") else ""))
-                    if st.button("Préparer le résumé",
-                                 key="resume_bouton"):
-                        st.session_state["_resume_pour"] = eleve
-                    if st.session_state.get("_resume_pour") == eleve:
-                        st.markdown(
-                            _dossier_resume_md(eleve, groupe, params),
-                            unsafe_allow_html=True)
-                        st.download_button(
-                            "Télécharger le résumé (.md)",
-                            data=_dossier_resume_md(eleve, groupe, params,
-                                                    texte=True),
-                            file_name=f"resume-{eleve}.md",
-                            key="resume_telecharger")
-                cartes_eleve = vie_eleve.get("cartes") or []
-                if cartes_eleve:
-                    with st.container(key="mod_cartes"):
-                        _mod_head("Cartes pigées en classe", "orange",
-                                  "Annuler défait tout l'effet : solde, "
-                                  "mouvements, suites programmées, "
-                                  "verrou d'épicerie.")
-                        for c in cartes_eleve:
-                            col_texte, col_bouton = st.columns([3, 1])
-                            col_texte.markdown(
-                                f"nº {c.get('numero')} : {c.get('titre')} "
-                                f"({fmt_montant(c.get('montant') or 0, signe=True)}"
-                                f"), le {c.get('date')}, choix : "
-                                f"{c.get('strategie_libelle') or '—'}")
-                            if col_bouton.button(
-                                    "Annuler cette carte",
-                                    key=f"annuler_carte_{eleve}_"
-                                        f"{c.get('numero')}"):
-                                try:
-                                    res_ann = (
-                                        donnees.annuler_carte_imprevu(
-                                            MAGASIN, eleve,
-                                            c.get("numero")))
-                                    st.success(
-                                        f"Carte nº {c.get('numero')} "
-                                        f"annulée : "
-                                        f"{fmt_montant(res_ann['restaure'], signe=True)} "
-                                        "restaurés au solde de l'élève.")
-                                    st.rerun()
-                                except ValueError as e:
-                                    st.error(str(e))
-                with st.container(key="mod_gel"):
-                    _mod_head("Pause individuelle",
-                              "orange" if vie_eleve.get("gele") else "gris",
-                              "Geler arrête SON calendrier (aucun mois "
-                              "ne s'applique à son dossier) sans toucher "
-                              "au groupe. Au dégel, les mois dus "
-                              "s'appliquent d'un coup, comme après une "
-                              "absence.")
-                    est_gele = vie_eleve.get("gele")
-                    if st.button("Dégeler" if est_gele else "Geler",
-                                 key="gel_bouton"):
-                        donnees.basculer_gel(MAGASIN, eleve)
+                eleve = st.selectbox(
+                    "Élève",
+                    [c["identifiant"] for c in comptes_groupe],
+                    format_func=lambda i: noms.get(i, i),
+                    key="console_eleve")
+                _mod_head(f"Fiche de {noms[eleve]}", "vert")
+                resume = _dossier_resume_md(eleve, groupe)
+                st.markdown(resume)
+                st.download_button(
+                    "Télécharger le résumé (.md)", resume,
+                    file_name=f"resume-{eleve}.md", key="console_dl")
+                _mod_head("Mot de passe oublié", "gris",
+                          "Réinitialise le mot de passe de l'élève, "
+                          "puis donne-lui le nouveau en personne.")
+                nouveau_mdp = st.text_input(
+                    "Nouveau mot de passe", key="console_mdp")
+                if st.button("Réinitialiser le mot de passe",
+                             key="console_mdp_btn"):
+                    if len(nouveau_mdp or "") >= \
+                            donnees.LONGUEUR_MIN_MOT_DE_PASSE:
+                        donnees.reinitialiser_mot_de_passe(
+                            MAGASIN, eleve, nouveau_mdp)
                         donnees.consigner_prof(
                             MAGASIN,
-                            f"Calendrier {'gelé' if not est_gele else 'dégelé'} "
-                            f"pour {noms[eleve]} (groupe {groupe}).")
-                        st.rerun()
-                with st.container(key="mod_mdp"):
-                    _mod_head("Mot de passe oublié", "gris",
-                              "Un nouveau mot de passe, à lui remettre "
-                              "en classe.")
-                    nouveau = st.text_input(
-                        "Nouveau mot de passe (à lui remettre en classe)",
-                        key="mdp_nouveau")
-                    if st.button("Réinitialiser le mot de passe"):
-                        if len(nouveau or "") >= 6:
-                            donnees.reinitialiser_mot_de_passe(
-                                MAGASIN, eleve, nouveau)
-                            donnees.consigner_prof(
-                                MAGASIN, f"Mot de passe réinitialisé pour "
-                                f"{noms[eleve]} (groupe {groupe}).")
-                            st.success("Mot de passe réinitialisé.")
-                        else:
-                            st.error("Six caractères minimum.")
-
-        # ----------------------------------------- Agir sur le groupe
-        with onglet_agir:
-            with st.container(key="mod_imp"):
-                _mod_head("Imprévu ciblé", "orange",
-                          "Un coup de la vie, pour un élève ou pour "
-                          "tout le groupe. Rien ne part sans ta "
-                          "confirmation.")
-                choix_imp = st.selectbox(
-                    "Imprévu",
-                    [i["titre"] for i in donnees.BANQUE_IMPREVUS]
-                    + ["Personnalisé…"], key="imp_choix")
-                cible = st.radio("Cible", ["Un élève", "Tout le groupe"],
-                                 key="imp_cible", horizontal=True)
-                identifiant_cible = None
-                if cible == "Un élève" and comptes_groupe:
-                    identifiant_cible = st.selectbox(
-                        "Élève", list(noms),
-                        format_func=lambda i: noms[i], key="imp_eleve")
-                montant_perso = None
-                libelle_perso = None
-                if choix_imp == "Personnalisé…":
-                    libelle_perso = st.text_input(
-                        "Libellé (vu par l'élève)", key="imp_libelle")
-                    montant_perso = st.number_input(
-                        "Montant (négatif = un coût, positif = un gain)",
-                        value=0.0, step=10.0, key="imp_montant")
-                if st.button("Appliquer l'imprévu", type="primary"):
-                    if cible == "Un élève" and not identifiant_cible:
-                        st.error("Choisis un élève d'abord.")
+                            f"Mot de passe réinitialisé pour "
+                            f"{noms[eleve]} (groupe {groupe}).")
+                        st.success("Mot de passe réinitialisé.")
                     else:
-                        qui = (noms[identifiant_cible]
-                               if cible == "Un élève"
-                               else f"les {len(noms)} élèves du groupe "
-                                    f"{groupe}")
-                        st.session_state["_conf_imp"] = {
-                            "choix": choix_imp, "cible": cible,
-                            "identifiant": identifiant_cible,
-                            "libelle_perso": libelle_perso,
-                            "montant_perso": montant_perso,
-                            "recap": f"« {choix_imp} » pour {qui}."}
-                conf_imp = st.session_state.get("_conf_imp")
-                if conf_imp:
-                    st.warning("Tu vas appliquer : " + conf_imp["recap"]
-                               + " Vérifie, puis confirme.")
-                    col_ok, col_non = st.columns(2)
-                    if col_non.button("Annuler", key="conf_imp_non"):
-                        st.session_state.pop("_conf_imp", None)
-                        st.rerun()
-                    if col_ok.button("Confirmer l'imprévu",
-                                     key="conf_imp_oui", type="primary"):
-                        st.session_state.pop("_conf_imp", None)
-                        imp = next((i for i in donnees.BANQUE_IMPREVUS
-                                    if i["titre"] == conf_imp["choix"]),
-                                   None)
-                        cibles = ([conf_imp["identifiant"]]
-                                  if conf_imp["cible"] == "Un élève"
-                                  else list(noms))
-                        for ident in [c for c in cibles if c]:
-                            c = MAGASIN.compte_par_identifiant(ident)
-                            profil_e = PROFILS[int(c["cas_numero"])]
-                            d = MAGASIN.charger_dossier(ident) or {}
-                            mois_e = (min(mois_courant, donnees.MOIS_MAX)
-                                      or None)
-                            if imp and imp.get("special") == "heures_coupees":
-                                paie_e = (
-                                    float(profil_e["revenu_net_mensuel"])
-                                    + float(profil_e["autre_revenu_mensuel"])
-                                    + float(profil_e["aide_parents_mensuelle"]))
-                                montant = -round(paie_e * 0.20, 2)
-                                libelle = ("Heures coupées au travail : "
-                                           "ta paie du mois est réduite "
-                                           "de 20 %")
-                            elif imp and imp.get("special") == "coloc_retard":
-                                fermeture = donnees.date_fermeture_mois(
-                                    params, mois_e or 1)
-                                part = donnees._montant_pour(
-                                    d, "S2", "loyer_part", fermeture)
-                                montant = -part
-                                libelle = ("Tu avances la part de loyer "
-                                           "de ton coloc (il te "
-                                           "remboursera le mois prochain)")
-                                donnees.programmer_mouvement(
-                                    MAGASIN, ident, (mois_e or 1) + 1,
-                                    "Remboursement de ton coloc : sa "
-                                    "part de loyer", part)
-                            elif imp:
-                                montant = imp["montant"]
-                                libelle = imp["titre"]
-                            else:
-                                montant = float(
-                                    conf_imp["montant_perso"] or 0)
-                                libelle = (conf_imp["libelle_perso"]
-                                           or "Imprévu")
-                            pourquoi_imp = (imp.get("pourquoi")
-                                            if imp else None)
-                            donnees.ajouter_mouvement(
-                                MAGASIN, ident, libelle, montant,
-                                source="imprevu", mois=mois_e,
-                                pourquoi=pourquoi_imp)
-                            texte_pourquoi = (
-                                f" Pourquoi : {pourquoi_imp}"
-                                if pourquoi_imp else "")
-                            donnees.poser_annonce(
-                                MAGASIN, ident,
-                                f"Surprise de ton enseignant : {libelle} "
-                                f"({fmt_montant(montant, signe=True)})."
-                                f"{texte_pourquoi} C'est déjà dans "
-                                f"ton journal, dans Ma vie.")
-                        donnees.consigner_prof(
-                            MAGASIN,
-                            f"Imprévu « {conf_imp['choix']} » appliqué à "
-                            f"{conf_imp['cible'].lower()} du groupe "
-                            f"{groupe}.")
-                        st.success("Imprévu appliqué et annoncé aux "
-                                   "élèves concernés.")
-            with st.container(key="mod_evt"):
-                _mod_head("Événement et annonce", "orange",
-                          "Un message pour tout le groupe, avec ou "
-                          "sans effet en argent.")
-                texte_annonce = st.text_area("Texte de l'annonce",
-                                             key="evt_texte")
-                montant_evt = st.number_input(
-                    "Effet en argent pour chaque élève "
-                    "(0 = annonce simple)",
-                    value=0.0, step=10.0, key="evt_montant")
-                if st.button("Envoyer au groupe"):
-                    st.session_state["_conf_evt"] = {
-                        "texte": texte_annonce,
-                        "montant": float(montant_evt)}
-                conf_evt = st.session_state.get("_conf_evt")
-                if conf_evt:
-                    effet = (f", avec "
-                             f"{fmt_montant(conf_evt['montant'], signe=True)} "
-                             "pour chacun" if conf_evt["montant"] else "")
-                    st.warning(
-                        f"Tu vas envoyer au groupe {groupe} "
-                        f"({len(noms)} élèves) : « {conf_evt['texte']} »"
-                        f"{effet}. Vérifie, puis confirme.")
-                    col_ok, col_non = st.columns(2)
-                    if col_non.button("Annuler", key="conf_evt_non"):
-                        st.session_state.pop("_conf_evt", None)
-                        st.rerun()
-                    if col_ok.button("Confirmer l'envoi",
-                                     key="conf_evt_oui", type="primary"):
-                        st.session_state.pop("_conf_evt", None)
-                        for ident in noms:
-                            if conf_evt["montant"]:
-                                donnees.ajouter_mouvement(
-                                    MAGASIN, ident,
-                                    conf_evt["texte"]
-                                    or "Événement de classe",
-                                    conf_evt["montant"],
-                                    source="evenement",
-                                    mois=min(mois_courant,
-                                             donnees.MOIS_MAX) or None)
-                            if conf_evt["texte"]:
-                                donnees.poser_annonce(
-                                    MAGASIN, ident, conf_evt["texte"])
-                        donnees.consigner_prof(
-                            MAGASIN,
-                            f"Événement/annonce au groupe {groupe} : "
-                            f"« {conf_evt['texte']} » "
-                            f"({fmt_montant(conf_evt['montant'], signe=True)}).")
-                        st.success("C'est envoyé.")
-            with st.container(key="mod_corr"):
-                _mod_head("Correction en lot", "orange",
-                          "Le même ajustement pour tout le groupe, "
-                          "avec le motif qui paraît dans leur journal.")
-                montant_corr = st.number_input(
-                    "Montant pour chaque élève du groupe",
-                    value=0.0, step=10.0, key="corr_montant")
-                motif = st.text_input(
-                    "Motif (il paraît dans leur journal)", key="corr_motif")
-                if st.button("Appliquer la correction"):
-                    st.session_state["_conf_corr"] = {
-                        "montant": float(montant_corr), "motif": motif}
-                conf_corr = st.session_state.get("_conf_corr")
-                if conf_corr:
-                    st.warning(
-                        f"Tu vas appliquer "
-                        f"{fmt_montant(conf_corr['montant'], signe=True)} "
-                        f"à chacun des {len(noms)} élèves du groupe "
-                        f"{groupe} (motif : "
-                        f"{conf_corr['motif'] or 'ajustement'}). "
-                        "Vérifie, puis confirme.")
-                    col_ok, col_non = st.columns(2)
-                    if col_non.button("Annuler", key="conf_corr_non"):
-                        st.session_state.pop("_conf_corr", None)
-                        st.rerun()
-                    if col_ok.button("Confirmer la correction",
-                                     key="conf_corr_oui", type="primary"):
-                        st.session_state.pop("_conf_corr", None)
-                        for ident in noms:
-                            donnees.ajouter_mouvement(
-                                MAGASIN, ident,
-                                f"Correction : "
-                                f"{conf_corr['motif'] or 'ajustement'}",
-                                conf_corr["montant"], source="correction",
-                                mois=min(mois_courant, donnees.MOIS_MAX)
-                                or None)
-                        donnees.consigner_prof(
-                            MAGASIN,
-                            f"Correction en lot groupe {groupe} : "
-                            f"{fmt_montant(conf_corr['montant'], signe=True)}"
-                            f" : {conf_corr['motif']}.")
-                        st.success("Correction appliquée à tout le "
-                                   "groupe.")
+                        st.error(
+                            "Le mot de passe doit avoir au moins "
+                            f"{donnees.LONGUEUR_MIN_MOT_DE_PASSE} "
+                            "caractères.")
 
-        # --------------------------------------------- Temps et réglages
-        with onglet_temps:
-            with st.container(key="mod_temps"):
-                _mod_head("Le temps, par groupe", "vert",
-                          "Le voyant dit où en est chaque calendrier : "
-                          "vert il roule, orange il est en pause, gris "
-                          "il n'est pas lancé.")
-                for g in donnees.GROUPES:
-                    params_g, etat = _etat_groupe(g)
-                    if not params_g.get("lance_le"):
-                        couleur = "gris"
-                    elif donnees.calendrier_en_pause(params_g):
-                        couleur = "orange"
-                    else:
-                        couleur = "vert"
-                    cols = st.columns([1, 2, 2, 2])
-                    cols[0].markdown(
-                        f'<span class="led {couleur}"></span> '
-                        f'<b>Groupe {g}</b>', unsafe_allow_html=True)
-                    cols[1].write(etat)
-                    if not params_g.get("lance_le"):
-                        with cols[2]:
-                            jour = st.date_input("Lancement",
-                                                 key=f"lancer_{g}")
-                        with cols[3]:
-                            if st.button("Lancer le calendrier",
-                                         key=f"go_{g}"):
-                                donnees.lancer_calendrier(MAGASIN, g, jour)
-                                donnees.consigner_prof(
-                                    MAGASIN,
-                                    f"Calendrier lancé pour le groupe "
-                                    f"{g} le {jour}.")
-                                st.rerun()
-                    else:
-                        with cols[3]:
-                            en_pause = donnees.calendrier_en_pause(params_g)
-                            if st.button("Reprendre" if en_pause
-                                         else "Mettre en pause",
-                                         key=f"pause_{g}"):
-                                donnees.basculer_pause(
-                                    MAGASIN, g,
-                                    __import__('datetime').date.today())
-                                donnees.consigner_prof(
-                                    MAGASIN,
-                                    f"Calendrier du groupe {g} : "
-                                    f"{'repris' if en_pause else 'mis en pause'}.")
-                                st.rerun()
-            with st.container(key="mod_classement"):
-                _mod_head("Classement du groupe", "vert",
-                          "Visible ou masqué, pour les élèves du "
-                          "groupe affiché.")
-                visible = params.get("classement_visible", True)
-                st.write("Le classement du groupe " + groupe + " est "
-                         + ("visible pour les élèves." if visible
-                            else "masqué pour les élèves."))
-                if st.button("Masquer le classement" if visible
-                             else "Afficher le classement",
-                             key="console_classement"):
-                    nouvel = donnees.basculer_classement(MAGASIN, groupe)
-                    donnees.consigner_prof(
-                        MAGASIN, f"Classement du groupe {groupe} : "
-                        f"{'affiché' if nouvel else 'masqué'}.")
-                    st.rerun()
-
-        # ----------------------------------------------------- Journal
+        # -------------------------------------------------- Journal
         with onglet_journal:
-            with st.container(key="mod_journal"):
-                _mod_head("Journal du prof", "gris",
-                          "Tout ce que la console a fait, dans l'ordre.")
-                entrees = donnees.lire_journal_prof(MAGASIN)
-                if entrees:
-                    for entree in entrees[-30:][::-1]:
-                        st.write(f"{entree['date']} · {entree['texte']}")
-                else:
-                    st.write("Rien pour l'instant : tout ce que tu "
-                             "injecteras paraîtra ici.")
+            _mod_head("Journal du prof", "gris",
+                      "Tes notes de suivi, datées.")
+            note = st.text_area("Nouvelle note", key="console_note")
+            if st.button("Consigner la note", key="console_note_btn"):
+                if (note or "").strip():
+                    donnees.consigner_prof(MAGASIN, note.strip())
+                    st.success("Note consignée.")
+                    st.rerun()
+            for e in donnees.lire_journal_prof(MAGASIN):
+                st.markdown(
+                    f"<div class='mod-aide'><b>"
+                    f"{html.escape(str(e.get('date', '')))}</b> · "
+                    f"{html.escape(str(e.get('texte', '')))}</div>",
+                    unsafe_allow_html=True)
 
 main()
