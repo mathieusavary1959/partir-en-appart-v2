@@ -1640,7 +1640,7 @@ def formulaire_inscription():
                           placeholder="Choisis ton groupe",
                           key="insc_groupe")
     cas = st.selectbox("Le numéro de ton cas pigé en classe",
-                       list(range(1, 31)), index=None,
+                       sorted(PROFILS), index=None,
                        placeholder="Choisis le numéro de ton cas",
                        key="insc_cas")
     if cas is None:
