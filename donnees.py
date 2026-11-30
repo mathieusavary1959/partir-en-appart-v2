@@ -1460,6 +1460,32 @@ def obtenir_s6(dossier):
     return s6
 
 
+# Carte d'imprévu intégrée à la plateforme pour un cas précis :
+# l'élève la reçoit dans le jeu plutôt que de la piger en classe.
+# Clé : le numéro du cas. La carte 31 a été créée le 30 novembre
+# 2026 pour le cas 31 (Charlot), qui essaie le jeu avant les
+# autres ; son texte est identique à la carte papier remise
+# à Mathieu. Les autres cas n'ont pas de carte intégrée : leurs
+# élèves pigent une carte papier en classe et l'inscrivent.
+CARTE_IMPREVU_PAR_CAS = {
+    31: {"numero": 31, "titre": "Bicyclette à réparer",
+         "texte": "La chaîne de ta bicyclette casse et la roue "
+                  "arrière est voilée. C'est ton moyen de "
+                  "transport pour te rendre au cégep et à ton "
+                  "travail, alors la réparation ne peut pas "
+                  "attendre.",
+         "montant": 215.0, "type": "Coût personnel"},
+}
+
+
+def carte_imprevu_pour_cas(numero_cas):
+    """La carte d'imprévu intégrée au cas, ou None s'il n'en a pas."""
+    try:
+        return CARTE_IMPREVU_PAR_CAS.get(int(numero_cas))
+    except (TypeError, ValueError):
+        return None
+
+
 def enregistrer_s6(magasin, identifiant, s6):
     """Écrit la S6. L'estimation du solde, une fois posée, est
     VERROUILLÉE, comme celles des S4 et S5 (28 nov. 2026)."""

@@ -62,6 +62,7 @@ if not hasattr(donnees, "PIECE_COLOC") or not hasattr(donnees, "nouveau_jeton_se
         or not hasattr(donnees, "choix_possibles") \
         or not hasattr(donnees, "budget_mensuel") \
         or not hasattr(donnees, "s6_manquants") \
+        or not hasattr(donnees, "carte_imprevu_pour_cas") \
         or not hasattr(donnees, "s3_manquants"):
     import importlib
     importlib.reload(donnees)
@@ -3807,20 +3808,42 @@ def page_s6(compte, dossier, profil):
             placeholder="Ex. L'autobus passe devant le cégep, je "
                         "perds un peu de liberté mais je reviens "
                         "dans le vert.")
-    st.markdown(
-        "**4. Ton imprévu, pigé en classe** : la carte que tu as "
-        "pigée au lancement du projet. Inscris-la ici, puis "
-        "explique comment tu l'absorberais pour vrai.")
+    carte_plateforme = donnees.carte_imprevu_pour_cas(
+        profil["numero"])
+    if carte_plateforme:
+        st.markdown(
+            "**4. Ton imprévu** : ta carte est intégrée au jeu, "
+            "la voici épinglée. Son numéro et son montant sont "
+            "déjà inscrits plus bas ; écris ton explication.")
+        st.markdown(
+            "<div class='imp-carte'>"
+            "<div class='imp-entete'>IMPRÉVU · CARTE Nº "
+            f"{carte_plateforme['numero']}</div>"
+            f"<h3>{carte_plateforme['titre']}</h3>"
+            f"<p>{carte_plateforme['texte']}</p>"
+            "<div class='imp-montant'>"
+            f"{fmt_montant(carte_plateforme['montant'])}</div>"
+            f"<p>{carte_plateforme['type']}</p>"
+            "</div>", unsafe_allow_html=True)
+    else:
+        st.markdown(
+            "**4. Ton imprévu, pigé en classe** : la carte que tu as "
+            "pigée au lancement du projet. Inscris-la ici, puis "
+            "explique comment tu l'absorberais pour vrai.")
     imp_numero = st.number_input(
         "Le numéro de ta carte d'imprévu",
         value=(int(s6["imprevu_numero"])
-               if s6.get("imprevu_numero") else None),
+               if s6.get("imprevu_numero")
+               else (carte_plateforme["numero"]
+                     if carte_plateforme else None)),
         min_value=1, step=1, key="s6_imprevu_numero",
         placeholder="Ex. 7")
     imp_montant = st.number_input(
         "Le montant de ton imprévu ($)",
         value=(float(s6["imprevu_montant"])
-               if s6.get("imprevu_montant") else None),
+               if s6.get("imprevu_montant")
+               else (carte_plateforme["montant"]
+                     if carte_plateforme else None)),
         min_value=0.0, step=5.0, key="s6_imprevu_montant",
         placeholder="Ex. 240")
     imp_explication = st.text_area(
